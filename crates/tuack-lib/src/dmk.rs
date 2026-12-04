@@ -9,7 +9,7 @@ use crate::utils::testlib::{Generator, Validator, ValidatorResult};
 const STDERR_EXCERPT_CHARS: usize = 100;
 
 /// 读取标准错误开头的一小段，供失败诊断展示
-fn stderr_excerpt(stderr: Option<&mut dyn Reader>) -> String {
+fn stderr_excerpt(stderr: Option<&mut Box<dyn Reader>>) -> String {
     let Some(stderr) = stderr else {
         return String::new();
     };
@@ -103,7 +103,7 @@ impl<'a> DmkSession<'a> {
             | RunStatus::TimeLimitExceeded
             | RunStatus::MemoryLimitExceeded => {
                 // TODO: 引入错误类型，将 stderr 句柄传出
-                let stderr = stderr_excerpt(result.stderr.as_deref_mut());
+                let stderr = stderr_excerpt(result.stderr.as_mut());
                 if stderr.is_empty() {
                     bail!("标程运行失败");
                 }
