@@ -31,11 +31,11 @@ impl Registry {
         assets_dirs: &[PathBuf],
     ) -> Result<RenderSetup> {
         let spec: TemplateManifest = serde_json::from_str(&fs::read_to_string(path)?)?;
+        unwrap_template(&spec.filelist, &tmp.path().join("tmp"), assets_dirs)?;
         let renderer = self
             .renderer_in(BUILTIN_PACKAGE, &spec.target)
             .with_context(|| format!("未知渲染器 {}", spec.target))?
             .build(tmp.clone())?;
-        unwrap_template(&spec.filelist, &tmp.path().join("tmp"), assets_dirs)?;
         let processors = spec
             .processor
             .iter()
@@ -62,6 +62,17 @@ impl Registry {
         spec: &TemplateComponent,
         tmp: Arc<TempDir>,
     ) -> Result<RenderSetup> {
+        let dest = tmp.path().join("tmp");
+        match &spec.template {
+            Some(dir) => {
+                let package_dir = package.dir.as_ref().expect("只有内置包没有模板目录");
+                let source = crate::utils::resolve_within(package_dir, dir)
+                    .with_context(|| format!("无法解析模板目录（{}）", dir.display()))?;
+                copy_template_dir(&source, &dest)?;
+            }
+            None => fs::create_dir_all(&dest)?,
+        }
+
         let renderer = self
             .template_reference(&package.name, &spec.renderer, |package| &package.renderers)?
             .build(tmp.clone())?;
@@ -73,17 +84,6 @@ impl Registry {
                     .build()
             })
             .collect::<Result<Vec<_>>>()?;
-
-        let dest = tmp.path().join("tmp");
-        match &spec.template {
-            Some(dir) => {
-                let package_dir = package.dir.as_ref().expect("只有内置包没有模板目录");
-                let source = crate::utils::resolve_within(package_dir, dir)
-                    .with_context(|| format!("无法解析模板目录（{}）", dir.display()))?;
-                copy_template_dir(&source, &dest)?;
-            }
-            None => fs::create_dir_all(&dest)?,
-        }
 
         Ok((
             renderer,
