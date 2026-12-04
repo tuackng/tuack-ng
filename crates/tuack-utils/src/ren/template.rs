@@ -58,11 +58,12 @@ impl Warnings {
 }
 
 /// 样例小节标题：题目只有一个样例时省略编号
-fn sample_heading(problem: &ProblemConfig, sample_id: u32, kind: &str) -> String {
-    if problem.samples.len() == 1 {
-        format!("样例{kind}")
-    } else {
-        format!("样例 {sample_id} {kind}")
+fn sample_heading(problem: &ProblemConfig, sample_id: u32, kind: Option<&str>) -> String {
+    match (problem.samples.len() == 1, kind) {
+        (true, Some(kind)) => format!("样例{kind}"),
+        (true, None) => "样例".to_string(),
+        (false, Some(kind)) => format!("样例 {sample_id} {kind}"),
+        (false, None) => format!("样例 {sample_id}"),
     }
 }
 
@@ -101,7 +102,7 @@ fn handle_sample(
     // 输入部分
     md.push_str(&format!(
         "## {}\n\n",
-        sample_heading(problem, sample_id, "输入")
+        sample_heading(problem, sample_id, Some("输入"))
     ));
 
     let input_file = &sample_item.input_path();
@@ -141,7 +142,7 @@ fn handle_sample(
     // 输出部分
     md.push_str(&format!(
         "## {}\n\n",
-        sample_heading(problem, sample_id, "输出")
+        sample_heading(problem, sample_id, Some("输出"))
     ));
 
     let output_file = &sample_item.output_path();
@@ -186,7 +187,7 @@ fn handle_sample(
     Ok(md)
 }
 
-/// 实现模板函数 `sample.file(id)`：生成引用选手目录样例文件的语句；样例缺失时仅记录警告
+/// 实现模板函数 `sample.file(id)`：生成样例标题与引用选手目录样例文件的语句；样例缺失时仅记录警告
 fn handle_sample_file(
     state: &mut State,
     sample_id: u32,
@@ -206,9 +207,10 @@ fn handle_sample_file(
         );
     }
 
+    let heading = sample_heading(problem, sample_id, None);
+    let name = &problem.name;
     let text = format!(
-        "见选手目录下的 _{0}/{0}{1}.in_ 与 _{0}/{0}{1}.ans_。",
-        problem.name, sample_id
+        "## {heading}\n\n见选手目录下的 _{name}/{name}{sample_id}.in_ 与 _{name}/{name}{sample_id}.ans_。"
     );
 
     debug!("生成文件引用：sample_file({}) -> {}", sample_id, text);
@@ -245,7 +247,7 @@ fn handle_sample_explain(
         );
     }
 
-    let text = sample_heading(problem, sample_id, "解释");
+    let text = sample_heading(problem, sample_id, Some("解释"));
     debug!(
         "生成样例解释标题：sample.explain({:?}) -> {}",
         sample_id, text
@@ -305,7 +307,7 @@ fn int_lg(num: f64) -> String {
 /// `problem`、`day`、`contest`（依次为 [`ProblemConfig`]、[`ContestDayConfig`]、
 /// [`ContestConfig`] 的全量视图），`data_cases`、`sample_cases`（测试点与样例列表）。
 /// 函数命名空间：
-/// - `sample.text(id)` / `sample.file(id)`：样例小节与样例文件引用
+/// - `sample.text(id)` / `sample.file(id)`：样例小节、样例文件小节与文件引用
 /// - `sample.explain([id])`：样例解释小节标题；不传编号时使用最近一次 `sample.text`/
 ///   `sample.file` 引用的样例
 /// - `tools.int_lg` / `tools.hn(num, style)` / `tools.comma(num)` / `tools.spaces(num)` /
@@ -587,6 +589,31 @@ mod tests {
 
         assert!(rendered.starts_with("## 样例 1 输入\n\n"));
         assert!(rendered.contains("\n## 样例 1 输出\n\n"));
+    }
+
+    #[test]
+    fn sample_file_emits_heading() {
+        let (_dir, problem) = sample_problem(&[1, 2]);
+
+        let (rendered, warnings) = render(&problem, "{{ sample.file(2) }}").expect("样例应可渲染");
+
+        assert!(warnings.is_empty());
+        assert_eq!(
+            rendered,
+            "## 样例 2\n\n见选手目录下的 _p1/p12.in_ 与 _p1/p12.ans_。"
+        );
+    }
+
+    #[test]
+    fn sample_file_heading_omits_number_when_only_one_sample() {
+        let (_dir, problem) = sample_problem(&[1]);
+
+        let (rendered, _) = render(&problem, "{{ sample.file(1) }}").expect("样例应可渲染");
+
+        assert_eq!(
+            rendered,
+            "## 样例\n\n见选手目录下的 _p1/p11.in_ 与 _p1/p11.ans_。"
+        );
     }
 
     #[test]
