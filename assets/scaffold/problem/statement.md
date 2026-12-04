@@ -87,14 +87,18 @@
   样例：建议把样例放在 sample/ 目录下，用 `sample.text(<id>)` / `sample.file(<id>)` 嵌入题面；
   详见 https://docs.tuack-ng.ink/app/ren/format/template.html#sample
 
-  下面这行（`sample.text()`）会将样例 1 的输入输出嵌入题面。
+  下面这行（`sample.text()`）会将样例 1 的输入输出嵌入题面；题目只有一个样例时，
+  标题会自动省略编号。
 -->
 {{ sample.text(1) }}
 
 <!--
   样例解释：可选，说明样例为什么得到这个输出。
+
+  `sample.explain()` 会使用最近一次引用的样例（这里是样例 1）生成标题；
+  也可以写成 `sample.explain(2)` 显式指定编号。
 -->
-## 样例 1 解释
+## {{ sample.explain() }}
 
 暂时无法给出合理的解释。
 

@@ -3,9 +3,8 @@ use crate::ren::tools;
 use crate::utils::resolve_within;
 use anyhow::Result;
 use minijinja::value::Serde;
-use minijinja::{Environment, Value, context};
+use minijinja::{Environment, State, Value, context};
 use owo_colors::OwoColorize;
-use std::sync::{Arc, Mutex};
 use tuack_lib::ren::RenParams;
 
 fn input_file(problem: &ProblemConfig, file_io: bool) -> Result<String, minijinja::Error> {
@@ -24,13 +23,56 @@ fn output_file(problem: &ProblemConfig, file_io: bool) -> Result<String, minijin
     })
 }
 
+/// 渲染期间由 `sample.text` 与 `sample.file` 记录的最近引用样例
+#[derive(Default)]
+struct LastSample(Option<u32>);
+
+impl LastSample {
+    fn set(state: &mut State, sample_id: u32) {
+        state.get_or_insert_extension(LastSample::default()).0 = Some(sample_id);
+    }
+
+    fn get(state: &State) -> Option<u32> {
+        state.get_extension::<LastSample>().and_then(|last| last.0)
+    }
+}
+
+/// 渲染期间 `sample.*` 产生的警告
+#[derive(Default)]
+struct Warnings(Vec<String>);
+
+impl Warnings {
+    fn push(state: &mut State, message: String) {
+        state
+            .get_or_insert_extension(Warnings::default())
+            .0
+            .push(message);
+    }
+
+    fn to_vec(state: &State) -> Vec<String> {
+        state
+            .get_extension::<Warnings>()
+            .map(|warnings| warnings.0.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// 样例小节标题：题目只有一个样例时省略编号
+fn sample_heading(problem: &ProblemConfig, sample_id: u32, kind: &str) -> String {
+    if problem.samples.len() == 1 {
+        format!("样例{kind}")
+    } else {
+        format!("样例 {sample_id} {kind}")
+    }
+}
+
 /// 实现模板函数 `sample.text(id)`：把 `base_path/sample/` 下的样例文件渲染为
 /// Markdown 小节；样例配置缺失或文件读取失败时记录警告并返回错误，样例文件不存在时只返回错误
 fn handle_sample(
+    state: &mut State,
     sample_id: u32,
     problem: &ProblemConfig,
     base_path: &Path,
-    warnings: &Arc<Mutex<Vec<String>>>,
 ) -> Result<String, minijinja::Error> {
     debug!("处理 sample 函数 {}", sample_id);
 
@@ -38,11 +80,14 @@ fn handle_sample(
     let sample_item = match problem.samples.iter().find(|s| s.id == sample_id) {
         Some(item) => item,
         None => {
-            warnings.lock().unwrap().push(format!(
-                "在题目 {} 中未找到样例 {}",
-                problem.name.magenta(),
-                sample_id.to_string().cyan()
-            ));
+            Warnings::push(
+                state,
+                format!(
+                    "在题目 {} 中未找到样例 {}",
+                    problem.name.magenta(),
+                    sample_id.to_string().cyan()
+                ),
+            );
             return Err(minijinja::Error::new(
                 minijinja::ErrorKind::InvalidOperation,
                 format!("未找到样例 {}", sample_id),
@@ -54,7 +99,10 @@ fn handle_sample(
     let mut md = String::new();
 
     // 输入部分
-    md.push_str(&format!("## 样例 {} 输入\n\n", sample_id));
+    md.push_str(&format!(
+        "## {}\n\n",
+        sample_heading(problem, sample_id, "输入")
+    ));
 
     let input_file = &sample_item.input_path();
 
@@ -76,10 +124,7 @@ fn handle_sample(
                 md.push_str("```\n\n");
             }
             Err(e) => {
-                warnings
-                    .lock()
-                    .unwrap()
-                    .push(format!("读取输入文件 {:?} 失败：{}", input_path, e));
+                Warnings::push(state, format!("读取输入文件 {:?} 失败：{}", input_path, e));
                 return Err(minijinja::Error::new(
                     minijinja::ErrorKind::InvalidOperation,
                     format!("读取输入文件失败 {}", e),
@@ -94,7 +139,10 @@ fn handle_sample(
     }
 
     // 输出部分
-    md.push_str(&format!("## 样例 {} 输出\n\n", sample_id));
+    md.push_str(&format!(
+        "## {}\n\n",
+        sample_heading(problem, sample_id, "输出")
+    ));
 
     let output_file = &sample_item.output_path();
 
@@ -116,10 +164,10 @@ fn handle_sample(
                 md.push_str("```\n");
             }
             Err(e) => {
-                warnings
-                    .lock()
-                    .unwrap()
-                    .push(format!("读取输出文件失败：{:?} -> {}", output_path, e));
+                Warnings::push(
+                    state,
+                    format!("读取输出文件失败：{:?} -> {}", output_path, e),
+                );
                 return Err(minijinja::Error::new(
                     minijinja::ErrorKind::InvalidOperation,
                     format!("读取输出文件失败 {}", e),
@@ -134,24 +182,28 @@ fn handle_sample(
     }
 
     debug!("成功生成样例 {} 的 Markdown", sample_id);
+    LastSample::set(state, sample_id);
     Ok(md)
 }
 
 /// 实现模板函数 `sample.file(id)`：生成引用选手目录样例文件的语句；样例缺失时仅记录警告
 fn handle_sample_file(
+    state: &mut State,
     sample_id: u32,
     problem: &ProblemConfig,
-    warnings: &Arc<Mutex<Vec<String>>>,
 ) -> Result<String, minijinja::Error> {
     debug!("处理 sample_file 函数 {}", sample_id);
 
     // 检查样例是否存在
     if !problem.samples.iter().any(|s| s.id == sample_id) {
-        warnings.lock().unwrap().push(format!(
-            "在题目 {} 中未找到样例 {}",
-            problem.name.magenta(),
-            sample_id.to_string().cyan()
-        ));
+        Warnings::push(
+            state,
+            format!(
+                "在题目 {} 中未找到样例 {}",
+                problem.name.magenta(),
+                sample_id.to_string().cyan()
+            ),
+        );
     }
 
     let text = format!(
@@ -160,6 +212,44 @@ fn handle_sample_file(
     );
 
     debug!("生成文件引用：sample_file({}) -> {}", sample_id, text);
+    LastSample::set(state, sample_id);
+    Ok(text)
+}
+
+/// 实现模板函数 `sample.explain([id])`：生成样例解释小节标题，不传编号时使用最近引用的样例
+fn handle_sample_explain(
+    state: &mut State,
+    sample_id: Option<u32>,
+    problem: &ProblemConfig,
+) -> Result<String, minijinja::Error> {
+    debug!("处理 sample.explain 函数 {:?}", sample_id);
+
+    let sample_id = match sample_id {
+        Some(id) => id,
+        None => LastSample::get(state).ok_or_else(|| {
+            minijinja::Error::new(
+                minijinja::ErrorKind::InvalidOperation,
+                "sample.explain() 前没有样例引用，请先调用 sample.text(id) 或 sample.file(id)，或传入样例编号",
+            )
+        })?,
+    };
+
+    if !problem.samples.iter().any(|s| s.id == sample_id) {
+        Warnings::push(
+            state,
+            format!(
+                "在题目 {} 中未找到样例 {}",
+                problem.name.magenta(),
+                sample_id.to_string().cyan()
+            ),
+        );
+    }
+
+    let text = sample_heading(problem, sample_id, "解释");
+    debug!(
+        "生成样例解释标题：sample.explain({:?}) -> {}",
+        sample_id, text
+    );
     Ok(text)
 }
 
@@ -216,6 +306,8 @@ fn int_lg(num: f64) -> String {
 /// [`ContestConfig`] 的全量视图），`data_cases`、`sample_cases`（测试点与样例列表）。
 /// 函数命名空间：
 /// - `sample.text(id)` / `sample.file(id)`：样例小节与样例文件引用
+/// - `sample.explain([id])`：样例解释小节标题；不传编号时使用最近一次 `sample.text`/
+///   `sample.file` 引用的样例
 /// - `tools.int_lg` / `tools.hn(num, style)` / `tools.comma(num)` / `tools.spaces(num)` /
 ///   `tools.sci(num)` / `tools.cases(items)`：数字格式化
 /// - `statement.input_file()` / `statement.output_file()`：输入输出方式语句
@@ -227,15 +319,17 @@ fn int_lg(num: f64) -> String {
 ///
 /// `s` 为 `statement` 的别名；题目级 `file_io` 优先于 [`RenParams`] 中的 `file_io`。
 ///
-/// `sample.*` 在渲染期间产生的警告写入 `warnings`；返回的环境绑定到 `'a`，只能渲染生命周期
-/// 不短于 `'a` 的模板。
+/// `sample.text` 与 `sample.explain` 在题目只有一个样例时省略标题编号；`sample.text` 与
+/// `sample.file` 会记录本次渲染中最近引用的样例，供 `sample.explain()` 使用。
+///
+/// `sample.*` 产生的警告存放在渲染状态中，由 [`render_template`] 取出返回。返回的环境绑定到
+/// `'a`，只能渲染生命周期不短于 `'a` 的模板。
 pub fn build_environment<'a>(
     problem: &ProblemConfig,
     day: &ContestDayConfig,
     contest: &ContestConfig,
     base_path: PathBuf,
     params: RenParams,
-    warnings: &Arc<Mutex<Vec<String>>>,
 ) -> (Environment<'a>, Value) {
     // 创建环境
     let mut env = Environment::new();
@@ -252,9 +346,8 @@ pub fn build_environment<'a>(
             Value::from_function({
                 let problem = problem.clone();
                 let base_path = base_path.clone();
-                let warnings = Arc::clone(warnings);
-                move |sample_id: u32| -> Result<String, minijinja::Error> {
-                    handle_sample(sample_id, &problem, &base_path, &warnings)
+                move |state: &mut State, sample_id: u32| -> Result<String, minijinja::Error> {
+                    handle_sample(state, sample_id, &problem, &base_path)
                 }
             }),
         ),
@@ -262,9 +355,19 @@ pub fn build_environment<'a>(
             "file",
             Value::from_function({
                 let problem = problem.clone();
-                let warnings = Arc::clone(warnings);
-                move |sample_id: u32| -> Result<String, minijinja::Error> {
-                    handle_sample_file(sample_id, &problem, &warnings)
+                move |state: &mut State, sample_id: u32| -> Result<String, minijinja::Error> {
+                    handle_sample_file(state, sample_id, &problem)
+                }
+            }),
+        ),
+        (
+            "explain",
+            Value::from_function({
+                let problem = problem.clone();
+                move |state: &mut State,
+                      sample_id: Option<u32>|
+                      -> Result<String, minijinja::Error> {
+                    handle_sample_explain(state, sample_id, &problem)
                 }
             }),
         ),
@@ -339,7 +442,8 @@ pub fn build_environment<'a>(
 /// # Errors
 ///
 /// 模板渲染失败时返回 `Err`：模板语法错误、`sample.text(id)` 的样例配置或样例文件缺失、
-/// `statement.table(path)` 的 Lua 表格渲染失败，或 `tools.cases`（函数与过滤器）收到非整数项。
+/// `sample.explain()` 前没有样例引用、`statement.table(path)` 的 Lua 表格渲染失败，或
+/// `tools.cases`（函数与过滤器）收到非整数项。
 pub fn render_template(
     template: &str,
     problem: &ProblemConfig,
@@ -348,13 +452,13 @@ pub fn render_template(
     base_path: PathBuf,
     params: RenParams,
 ) -> Result<(String, Vec<String>)> {
-    let warnings: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let (env, ctx) = build_environment(problem, day, contest, base_path, params);
 
-    let (env, ctx) = build_environment(problem, day, contest, base_path, params, &warnings);
-
-    let result = env.render_str(template, ctx)?;
-    let warnings = warnings.lock().unwrap().clone();
-    Ok((result, warnings))
+    let captured = env.template_from_str(template)?.render_captured(ctx)?;
+    Ok((
+        captured.output().to_string(),
+        Warnings::to_vec(captured.state()),
+    ))
 }
 
 #[cfg(test)]
@@ -408,7 +512,6 @@ mod tests {
     }
 
     fn env_and_ctx() -> (Environment<'static>, Value) {
-        let warnings = Arc::new(Mutex::new(Vec::new()));
         build_environment(
             &problem(),
             &day(),
@@ -419,8 +522,125 @@ mod tests {
                 noi_style: false,
                 file_io: false,
             },
-            &warnings,
         )
+    }
+
+    fn sample_problem(ids: &[u32]) -> (tempfile::TempDir, ProblemConfig) {
+        let dir = tempfile::tempdir().expect("临时目录应可创建");
+        let sample_dir = dir.path().join("sample");
+        fs::create_dir_all(&sample_dir).expect("样例目录应可创建");
+        for id in ids {
+            fs::write(sample_dir.join(format!("{id}.in")), format!("输入 {id}\n"))
+                .expect("样例输入应可写入");
+            fs::write(sample_dir.join(format!("{id}.ans")), format!("输出 {id}\n"))
+                .expect("样例输出应可写入");
+        }
+
+        let mut problem = problem();
+        problem.path = dir.path().to_path_buf();
+        problem.samples = ids
+            .iter()
+            .map(|&id| SampleItem {
+                id,
+                input: None,
+                output: None,
+                args: IndexMap::new(),
+                dmk: None,
+            })
+            .collect();
+        (dir, problem)
+    }
+
+    fn render(problem: &ProblemConfig, template: &str) -> Result<(String, Vec<String>)> {
+        render_template(
+            template,
+            problem,
+            &day(),
+            &contest(),
+            problem.path.clone(),
+            RenParams {
+                use_pretest: false,
+                noi_style: false,
+                file_io: false,
+            },
+        )
+    }
+
+    #[test]
+    fn sample_text_omits_number_when_only_one_sample() {
+        let (_dir, problem) = sample_problem(&[1]);
+
+        let (rendered, warnings) = render(&problem, "{{ sample.text(1) }}").expect("样例应可渲染");
+
+        assert!(warnings.is_empty());
+        assert_eq!(
+            rendered,
+            "## 样例输入\n\n```txt\n输入 1\n```\n\n## 样例输出\n\n```txt\n输出 1\n```\n"
+        );
+    }
+
+    #[test]
+    fn sample_text_keeps_number_when_multiple_samples() {
+        let (_dir, problem) = sample_problem(&[1, 2]);
+
+        let (rendered, _) = render(&problem, "{{ sample.text(1) }}").expect("样例应可渲染");
+
+        assert!(rendered.starts_with("## 样例 1 输入\n\n"));
+        assert!(rendered.contains("\n## 样例 1 输出\n\n"));
+    }
+
+    #[test]
+    fn sample_explain_uses_last_reference() {
+        let (_dir, problem) = sample_problem(&[1, 2]);
+
+        let (rendered, _) = render(&problem, "{{ sample.text(1) }}\n## {{ sample.explain() }}")
+            .expect("样例解释应可渲染");
+        assert!(rendered.ends_with("## 样例 1 解释"));
+
+        let (rendered, _) = render(&problem, "{{ sample.file(2) }}\n## {{ sample.explain() }}")
+            .expect("样例解释应可渲染");
+        assert!(rendered.ends_with("## 样例 2 解释"));
+    }
+
+    #[test]
+    fn sample_explain_accepts_explicit_id() {
+        let (_dir, problem) = sample_problem(&[1, 2]);
+
+        let (rendered, warnings) =
+            render(&problem, "## {{ sample.explain(2) }}").expect("样例解释应可渲染");
+
+        assert_eq!(rendered, "## 样例 2 解释");
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn sample_explain_warns_on_unknown_explicit_id() {
+        let (_dir, problem) = sample_problem(&[1, 2]);
+
+        let (rendered, warnings) =
+            render(&problem, "## {{ sample.explain(3) }}").expect("样例解释应可渲染");
+
+        assert_eq!(rendered, "## 样例 3 解释");
+        assert!(warnings.iter().any(|w| w.contains("未找到样例")));
+    }
+
+    #[test]
+    fn sample_explain_without_reference_fails() {
+        let (_dir, problem) = sample_problem(&[1, 2]);
+
+        let error = render(&problem, "## {{ sample.explain() }}").expect_err("缺少样例引用应失败");
+
+        assert!(error.to_string().contains("没有样例引用"));
+    }
+
+    #[test]
+    fn sample_explain_omits_number_when_only_one_sample() {
+        let (_dir, problem) = sample_problem(&[1]);
+
+        let (rendered, _) = render(&problem, "{{ sample.file(1) }}\n## {{ sample.explain() }}")
+            .expect("样例解释应可渲染");
+
+        assert!(rendered.ends_with("## 样例解释"));
     }
 
     #[test]
