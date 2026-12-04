@@ -275,7 +275,7 @@ pub(crate) fn common_imports() -> Vec<extism::Function> {
     ]
 }
 
-/// 把回传的 `OutputSpec` 转成宿主 `OutputFile`：资产流从共享句柄表取出（host-to-host），
+/// 把回传的 `OutputSpec` 转成宿主 `OutputFile`：资产从 `AssetProvider` 重新打开（host-to-host），
 /// 文件从插件 WASI 工作区 `/out` 打开；`keepalive` 保证临时目录存活到流被消费。
 pub(crate) fn specs_to_outputs(
     specs: Vec<OutputSpec>,

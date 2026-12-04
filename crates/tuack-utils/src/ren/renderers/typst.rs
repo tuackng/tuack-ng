@@ -1,5 +1,6 @@
 use crate::prelude::*;
 use crate::utils::KeepAliveReader;
+use path_slash::PathExt as _;
 use std::collections::HashMap;
 use tempfile::TempDir;
 use tuack_lib::ren::{ProblemType, RenderDocument, Renderer};
@@ -157,7 +158,7 @@ impl Renderer for TypstRenderer {
             ast.transform_image_urls(|url| {
                 paths
                     .get(url)
-                    .map(|path| path.display().to_string())
+                    .map(|path| path.to_slash_lossy().to_string())
                     .unwrap_or_else(|| url.to_string())
             });
 

@@ -1,4 +1,5 @@
 use crate::prelude::*;
+use path_slash::PathExt as _;
 use std::collections::HashMap;
 use tuack_lib::ren::{RenderDocument, Renderer};
 use tuack_lib::utils::asset::AssetProvider;
@@ -50,7 +51,7 @@ impl Renderer for MarkdownRenderer {
             ast.transform_image_urls(|url| {
                 paths
                     .get(url)
-                    .map(|path| path.display().to_string())
+                    .map(|path| path.to_slash_lossy().to_string())
                     .unwrap_or_else(|| url.to_string())
             });
 

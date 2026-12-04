@@ -281,7 +281,10 @@ fn ren(
         Ok(triple) => triple,
         Err(e) => {
             problem_pb.finish_with_message("遇到错误，停止处理");
-            return Err(e);
+            if is_reported(&e) {
+                return Err(e);
+            }
+            user_bail!("{e:#}");
         }
     };
 
@@ -296,6 +299,9 @@ fn ren(
         Ok(pair) => pair,
         Err(e) => {
             problem_pb.finish_with_message("遇到错误，停止处理");
+            if is_reported(&e) {
+                return Err(e);
+            }
             user_bail!("{e:#}");
         }
     };
