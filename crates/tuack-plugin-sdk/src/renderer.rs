@@ -4,6 +4,36 @@
 ///
 /// 类型需实现 [`tuack_lib::ren::Renderer`] 与 [`Default`]：SDK 在每次调用时新建实例，
 /// 编解码、资源代理、日志初始化与错误回传都由 SDK 接手。第二个参数可指定自定义导出名。
+///
+/// # Examples
+///
+/// ```no_run
+/// use std::path::PathBuf;
+/// use tuack_plugin_sdk::{
+///     AssetProvider, Error, OutputFile, RenderDocument, Renderer, renderer,
+/// };
+///
+/// #[derive(Default)]
+/// struct OnePage;
+///
+/// impl Renderer for OnePage {
+///     fn render(
+///         &self,
+///         _doc: &RenderDocument,
+///         _assets: Box<dyn AssetProvider>,
+///     ) -> Result<(PathBuf, Vec<OutputFile>), Error> {
+///         Ok((
+///             PathBuf::from("main.txt"),
+///             vec![OutputFile::File {
+///                 path: PathBuf::from("main.txt"),
+///                 bytes: Box::new(std::io::Cursor::new(b"rendered\n".to_vec())),
+///             }],
+///         ))
+///     }
+/// }
+///
+/// renderer!(OnePage);
+/// ```
 #[macro_export]
 macro_rules! renderer {
     ($ty:ty) => {

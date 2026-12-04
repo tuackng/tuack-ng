@@ -4,6 +4,26 @@
 ///
 /// 类型需实现 [`tuack_lib::ren::RenProcessor`] 与 [`Default`]：SDK 在每次调用时新建实例，
 /// 编解码、日志初始化与错误回传都由 SDK 接手。第二个参数可指定自定义导出名。
+///
+/// # Examples
+///
+/// ```no_run
+/// use tuack_plugin_sdk::{Document, Error, Processor, ProcessorOutput, processor};
+///
+/// #[derive(Default)]
+/// struct Noop;
+///
+/// impl Processor for Noop {
+///     fn process(&self, doc: Document) -> Result<ProcessorOutput, Error> {
+///         Ok(ProcessorOutput {
+///             ast: doc,
+///             warnings: Vec::new(),
+///         })
+///     }
+/// }
+///
+/// processor!(Noop);
+/// ```
 #[macro_export]
 macro_rules! processor {
     ($ty:ty) => {

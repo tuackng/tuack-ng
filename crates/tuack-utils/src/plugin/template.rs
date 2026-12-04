@@ -97,7 +97,7 @@ impl Registry {
     }
 
     /// 模板里的组件引用：裸名只查本包，`builtin/` 前缀查内置包，其他包拒绝。
-    fn template_reference<C>(
+    pub(super) fn template_reference<C>(
         &self,
         package: &str,
         name: &str,

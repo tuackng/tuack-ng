@@ -79,7 +79,7 @@ pub struct PluginManager {
 
 impl PluginManager {
     /// 按 `assets_dirs` 的优先顺序登记自带模板，使用模板时才读取清单。
-    /// 插件按目录名排序，同名包只保留先发现的状态。单包加载失败记入
+    /// 插件按目录名排序；包名须与目录名一致，校验失败的包记入
     /// [`PluginState::Error`]，其余插件继续发现。
     pub fn discover(assets_dirs: &[PathBuf], plugin_dir: &Path) -> Self {
         let mut registry = Registry::new(discovery::builtin_templates(assets_dirs));
@@ -120,9 +120,22 @@ impl PluginManager {
         &self.plugin_dir
     }
 
-    /// 名称命中自带模板或已加载的插件模板时返回 `true`。
-    pub fn template_exists(&self, name: &str) -> bool {
-        self.registry.template(name).is_ok()
+    /// 模板存在且其引用的组件可解析时返回 `Ok(())`。
+    ///
+    /// # Errors
+    ///
+    /// `name` 非法、不存在、有歧义，或模板引用的组件不存在时返回 `Err`。
+    pub fn check_template(&self, name: &str) -> Result<()> {
+        self.registry.check_template(name)
+    }
+
+    /// 名称命中导出器时返回 `Ok(())`。
+    ///
+    /// # Errors
+    ///
+    /// `name` 非法、不存在或有歧义时返回 `Err`。
+    pub fn check_dumper(&self, name: &str) -> Result<()> {
+        self.registry.check_dumper(name)
     }
 
     /// 按名称排序，包含自带模板与插件模板。

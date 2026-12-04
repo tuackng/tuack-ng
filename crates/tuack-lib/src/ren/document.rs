@@ -48,7 +48,7 @@ pub struct Problem {
     pub idx: u64,
     pub meta: ProblemMeta,
     pub ast: Document,
-    /// 题面图片：键为正文里的引用（`asset://<n>`），值为资源。
+    /// 题面图片：键为重写后的引用（`asset://img/<rel>`），值为资源。
     pub images: IndexMap<String, Asset>,
 }
 
