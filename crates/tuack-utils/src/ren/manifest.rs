@@ -1,12 +1,4 @@
-use crate::prelude::*;
-
-/// 模板产出的目标格式
-#[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(rename_all = "kebab-case")]
-pub enum TargetType {
-    Typst,
-    Markdown,
-}
+use crate::prelude::{Deserialize, IndexMap, Serialize};
 
 /// 模板清单（`<assets_dir>/templates/<name>.json`）
 ///
@@ -22,13 +14,27 @@ pub struct TemplateManifest {
     /// 默认是否使用文件 IO（否则为标准 IO）
     #[serde(default = "default_file_io")]
     pub file_io: bool,
-    pub target: TargetType,
+    /// 内置渲染器的注册名
+    #[serde(deserialize_with = "renderer_name")]
+    pub target: String,
     /// 模板文件清单：相对路径 -> assets store 内的内容文件名（sha256）
     #[serde(default)]
     pub filelist: IndexMap<String, String>,
     /// 渲染前按序应用的内置处理器名；顺序影响变换结果
     #[serde(default)]
     pub processor: Vec<String>,
+}
+
+fn renderer_name<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    if inventory::iter::<super::RendererRegistration>
+        .into_iter()
+        .any(|registered| registered.name == name)
+    {
+        Ok(name)
+    } else {
+        Err(serde::de::Error::custom(format!("未知渲染器 {name}")))
+    }
 }
 
 fn default_use_pretest() -> bool {

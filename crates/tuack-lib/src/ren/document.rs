@@ -2,6 +2,7 @@ use tuack_ng_parser::ast::Document;
 
 use crate::prelude::*;
 use crate::problem::ProblemMeta;
+use crate::utils::asset::Asset;
 
 /// 支持的语言
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,8 +48,8 @@ pub struct Problem {
     pub idx: u64,
     pub meta: ProblemMeta,
     pub ast: Document,
-    /// 图片重写映射：文档原始 URL -> 输出相对路径（如 `img/{题号}/...`）。
-    pub images: IndexMap<PathBuf, PathBuf>,
+    /// 题面图片：键为正文里的引用（`asset://<n>`），值为资源。
+    pub images: IndexMap<String, Asset>,
 }
 
 /// 渲染文档：[`Renderer`](crate::ren::Renderer) 的输入。

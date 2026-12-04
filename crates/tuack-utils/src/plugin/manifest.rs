@@ -5,11 +5,11 @@ use crate::prelude::*;
 /// 插件包清单（`plugin.toml`）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
-    /// 包名（全局唯一）
+    /// 包名（须与所在目录同名）
     pub name: String,
-    /// 插件版本（语义化版本）
+    /// 插件版本（SemVer）
     pub version: String,
-    /// 插件 API 版本（语义化版本）
+    /// 插件 API 版本（SemVer）
     ///
     /// 宿主只加载 major 相同、minor 不高于自身的插件，patch 不参与判定
     pub pluginapi: String,
@@ -32,51 +32,32 @@ pub struct PluginManifest {
     /// 发布归档名（供插件市场使用；插件本体不消费）
     #[serde(default)]
     pub artifact_name: Option<String>,
+    /// 包提供的组件；同类型内的组件名必须唯一
     pub components: Vec<Component>,
 }
 
 /// 一个组件
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Component {
-    /// 组件名（同类型内包内唯一）
+    /// 组件名
     pub name: String,
     #[serde(flatten)]
     pub body: ComponentBody,
 }
 
-/// 组件体，按 `type` 区分：可执行组件为 [`ExecutableComponent`]，模板组件为 [`RenTemplateComponent`]
+/// 组件体，按 `type` 区分：可执行组件为 [`WasmComponent`]，模板组件为 [`TemplateComponent`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ComponentBody {
-    Dumper(ExecutableComponent),
-    Renderer(ExecutableComponent),
-    Processor(ExecutableComponent),
-    RenTemplate(RenTemplateComponent),
-}
-
-/// 组件类型（命名空间）：不同域允许同名，仅同域内要求唯一。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum ComponentKind {
-    Dumper,
-    Renderer,
-    Processor,
-    RenTemplate,
-}
-
-impl ComponentBody {
-    pub(crate) fn kind(&self) -> ComponentKind {
-        match self {
-            ComponentBody::Dumper(_) => ComponentKind::Dumper,
-            ComponentBody::Renderer(_) => ComponentKind::Renderer,
-            ComponentBody::Processor(_) => ComponentKind::Processor,
-            ComponentBody::RenTemplate(_) => ComponentKind::RenTemplate,
-        }
-    }
+    Dumper(WasmComponent),
+    Renderer(WasmComponent),
+    Processor(WasmComponent),
+    RenTemplate(TemplateComponent),
 }
 
 /// wasm 可执行组件（dumper / renderer / processor）
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ExecutableComponent {
+pub struct WasmComponent {
     /// 导出函数名
     pub func: String,
     /// 是否启用 WASI（插件据此访问宿主映射的工作区）
@@ -89,13 +70,13 @@ pub struct ExecutableComponent {
 
 /// `ren_template` 组件
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RenTemplateComponent {
+pub struct TemplateComponent {
     /// 模板目录（包内相对路径）；省略即空目录
     #[serde(default)]
     pub template: Option<PathBuf>,
-    /// 渲染器：内置名，或本包 renderer 组件名
+    /// 渲染器：本包 renderer 组件名，或 `builtin/<名>`
     pub renderer: String,
-    /// 处理器引用列表（内置名，或本包 processor 组件名）
+    /// 处理器引用列表：本包 processor 组件名，或 `builtin/<名>`
     #[serde(default)]
     pub processors: Vec<String>,
     #[serde(default = "default_use_pretest")]
@@ -116,4 +97,31 @@ fn default_noi_style() -> bool {
 
 fn default_file_io() -> bool {
     true
+}
+
+/// 判断字符串是否为合法的包名 / 组件名（仅 ASCII 字母数字与 `-`/`_`，避免路径分隔与 `..`）
+pub fn valid_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// 校验插件声明的 API 版本可被当前宿主加载：major 相同、minor 不高于宿主，patch 不参与判定。
+///
+/// # Errors
+///
+/// `required` 不是合法的 SemVer 字符串、major 与 [`tuack_lib::plugin::PLUGIN_API_VERSION`] 不同，
+/// 或 minor 高于宿主时返回 `Err`。
+pub fn check_plugin_api(required: &str) -> Result<()> {
+    let required =
+        semver::Version::parse(required).with_context(|| format!("pluginapi {required} 非法"))?;
+    let host = semver::Version::parse(tuack_lib::plugin::PLUGIN_API_VERSION)
+        .expect("PLUGIN_API_VERSION 必须是合法的 SemVer 字符串");
+    if required.major != host.major {
+        bail!("插件 API {required} 与宿主 {host} 的大版本不一致");
+    }
+    if required.minor > host.minor {
+        bail!("插件 API {required} 高于宿主 {host}");
+    }
+    Ok(())
 }

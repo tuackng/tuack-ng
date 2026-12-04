@@ -1,12 +1,14 @@
-//! extism 宿主共享上下文与日志 host 函数（渲染器在 [`ren::extism`](crate::ren::extism)、
-//! 导出器在 [`dump::extism`](crate::dump::extism)、处理器在
-//! [`ren::processors::extism`](crate::ren::processors::extism)）。
+//! extism 宿主共享上下文与日志 host 函数（渲染器在 [`ren::plugin`](crate::ren::plugin)、
+//! 导出器在 [`dump::plugin`](crate::dump::plugin)、处理器在
+//! [`ren::processors::plugin`](crate::ren::processors::plugin)）。
 
 use extism::UserData;
 
 use crate::prelude::*;
 
 pub mod context;
+mod streams;
+pub(crate) mod utils;
 
 /// 构造各类型插件共用的日志 host 函数（插件经 `log` 门面转发而来）
 pub(crate) fn log_import() -> extism::Function {

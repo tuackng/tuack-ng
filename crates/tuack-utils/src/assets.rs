@@ -1,46 +1,70 @@
 use crate::prelude::*;
-use crate::utils::resolve_within;
 use tuack_lib::data::Reader;
-use tuack_lib::utils::asset::AssetProvider;
+use tuack_lib::utils::asset::{Asset, AssetProvider};
 
-/// 文件系统资源提供方：登记"题目编号 -> 题目路径"映射，供 [`AssetProvider`] 按题目
-/// 编号与相对路径取资源；打开文件返回字节流，惰性打开不预载内容。
+/// 文件系统资源提供方：登记路径并按其打开文件。
 ///
-/// 资源路径须在题目目录内：绝对路径、越界和符号链接都会被拒绝。
+/// 路径在登记时就已校验并解析为绝对路径，打开时不再做越界检查。
+#[derive(Debug, Default, Clone)]
 pub struct FsAssetProvider {
-    /// 题目编号 -> 题目路径
-    dirs: HashMap<u64, PathBuf>,
+    paths: Vec<PathBuf>,
 }
 
 impl FsAssetProvider {
     pub fn new() -> Self {
-        Self {
-            dirs: HashMap::new(),
-        }
+        Self::default()
     }
 
-    /// 登记某题的资源基准目录（题目路径）
-    pub fn register(&mut self, idx: u64, problem_path: PathBuf) {
-        self.dirs.insert(idx, problem_path);
+    /// 登记一份资源，返回它的引用。
+    pub fn allocate(&mut self, path: PathBuf) -> Asset {
+        let asset = Asset::from(self.paths.len() as u64);
+        self.paths.push(path);
+        asset
     }
-}
 
-impl Default for FsAssetProvider {
-    fn default() -> Self {
-        Self::new()
+    fn path(&self, asset: Asset) -> Option<&Path> {
+        self.paths.get(asset.raw() as usize).map(PathBuf::as_path)
     }
 }
 
 impl AssetProvider for FsAssetProvider {
-    fn load(&self, idx: u64, path: &Path) -> Result<Box<dyn Reader>> {
-        let base = self
-            .dirs
-            .get(&idx)
-            .context(format!("题目 {} 未登记资源目录", idx))?;
-        let src = resolve_within(base, path)
-            .with_context(|| format!("资源路径不合法（{}）", path.display()))?;
-        let file = std::fs::File::open(&src)
-            .with_context(|| format!("打开资源失败：{}", src.display()))?;
+    fn load(&self, asset: Asset) -> Result<Box<dyn Reader>> {
+        let path = self.path(asset).context("资源未登记")?;
+        let file = std::fs::File::open(path)
+            .with_context(|| format!("打开资源失败：{}", path.display()))?;
         Ok(Box::new(file))
+    }
+
+    fn copy_to(&self, asset: Asset, dest: &Path) -> Result<()> {
+        let mut src = self.load(asset)?;
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("创建目录失败：{}", parent.display()))?;
+        }
+        let mut file = std::fs::File::create(dest)
+            .with_context(|| format!("创建目标文件失败：{}", dest.display()))?;
+        std::io::copy(&mut src, &mut file)
+            .with_context(|| format!("复制资源失败：{}", dest.display()))?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copy_to_writes_the_whole_resource_and_creates_parents() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("a.in");
+        std::fs::write(&source, b"input").unwrap();
+
+        let mut assets = FsAssetProvider::new();
+        let asset = assets.allocate(source);
+
+        let dest = root.path().join("nested/out/a.in");
+        assets.copy_to(asset, &dest).unwrap();
+
+        assert_eq!(std::fs::read(&dest).unwrap(), b"input");
     }
 }

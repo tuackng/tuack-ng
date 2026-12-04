@@ -1,3 +1,9 @@
+use tuack_lib::ren::{ProcessorOutput, RenProcessor};
+use tuack_ng_parser::ast::Document;
+use tuack_ng_parser::ast::block::BlockKind;
+use tuack_ng_parser::span::Spanned;
+
+use super::ProcessorRegistration;
 use crate::prelude::*;
 use html_builder::Html5;
 use html_builder::{Buffer, Node};
@@ -161,4 +167,31 @@ fn escape_html(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+}
+
+/// 内置处理器：`html_table`
+pub struct HtmlTableProcessor;
+
+inventory::submit! {
+    ProcessorRegistration { name: "html_table", build: || Box::new(HtmlTableProcessor) }
+}
+
+impl RenProcessor for HtmlTableProcessor {
+    fn process(&self, doc: Document) -> Result<ProcessorOutput> {
+        let mut ast = doc;
+        let mut blocks = Vec::new();
+        for block in &mut ast.blocks {
+            match &block.value {
+                BlockKind::Table(table) => {
+                    blocks.push(Spanned::plain(BlockKind::HtmlBlock(table_to_html(table)?)));
+                }
+                _ => blocks.push(block.clone()),
+            }
+        }
+        ast.blocks = blocks;
+        Ok(ProcessorOutput {
+            ast,
+            warnings: Vec::new(),
+        })
+    }
 }

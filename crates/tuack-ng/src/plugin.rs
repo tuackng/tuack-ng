@@ -4,7 +4,7 @@ use crate::utils::status::StatusLabel;
 use clap::{Args, Subcommand};
 use owo_colors::OwoColorize;
 use tuack_utils::plugin::manager::{DISABLED_MARKER, PluginState, PluginStatus, TRUSTED_MARKER};
-use tuack_utils::plugin::manifest::{ComponentBody, ExecutableComponent, PluginManifest};
+use tuack_utils::plugin::manifest::{ComponentBody, PluginManifest, WasmComponent};
 
 mod market;
 
@@ -153,7 +153,7 @@ fn print_status(s: &PluginStatus) -> Result<()> {
     fields.push("目录", s.dir.display());
     fields.push("状态", s.state.label());
     if let PluginState::Error(reason) = &s.state {
-        fields.push("错误", reason);
+        fields.push("错误", format!("{reason:#}"));
     }
     let Some(m) = &s.manifest else {
         fields.push("清单", "(无法解析)");
@@ -218,8 +218,8 @@ fn kind_name(body: &ComponentBody) -> &'static str {
     }
 }
 
-/// 汇总可执行组件 [`ExecutableComponent`] 的权限；无任何权限时为 `None`。
-fn permissions(e: &ExecutableComponent) -> Option<String> {
+/// 汇总可执行组件 [`WasmComponent`] 的权限；无任何权限时为 `None`。
+fn permissions(e: &WasmComponent) -> Option<String> {
     let mut parts = Vec::new();
     if e.wasi {
         parts.push("WASI".to_string());

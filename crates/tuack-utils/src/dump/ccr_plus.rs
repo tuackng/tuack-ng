@@ -149,13 +149,6 @@ fn xml_decl(content: String) -> String {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{content}")
 }
 
-/// 取资源逻辑路径的文件名（如 `data/1.in` -> `1.in`）
-fn rel_name(path: &Path) -> String {
-    path.file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
 /// 把 CCR-Plus 命令模板（`{source}`/`{exe}`）替换为题目的具体名称。
 /// 仅支持编译型语言；不支持的语言略过并告警。
 fn build_languages(
@@ -204,10 +197,10 @@ fn build_languages(
 /// 生成单个测试点
 fn make_point(prob: &DumpProblem, case: &tuack_lib::dump::DumpCase) -> PrbPoint {
     let is_output = prob.meta.problem_type == ProblemType::Output;
-    let output = rel_name(&case.output);
+    let output = format!("{}.ans", case.id);
     PrbPoint {
-        input: rel_name(&case.input),
-        output: rel_name(&case.output),
+        input: format!("{}.in", case.id),
+        output: format!("{}.ans", case.id),
         submit: if is_output { Some(output) } else { None },
         time: if is_output {
             None
@@ -351,6 +344,13 @@ pub struct CcrPlusDumper {
     tmp: Arc<TempDir>,
 }
 
+inventory::submit! {
+    super::DumperRegistration {
+        name: "ccr-plus",
+        build: |tmp, _| Ok(Box::new(CcrPlusDumper::new(tmp))),
+    }
+}
+
 impl CcrPlusDumper {
     pub fn new(tmp: Arc<TempDir>) -> Self {
         Self { tmp }
@@ -365,30 +365,20 @@ impl CcrPlusDumper {
     /// 或 g++ 无法执行/编译失败时返回 `Err`。
     fn compile_checker(&self, assets: &dyn AssetProvider, prob: &DumpProblem) -> Result<String> {
         let checker = prob.checker.as_ref().context("无校验器配置")?;
-        let stem = checker
-            .source
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "chk".to_string());
-        let exe_name = format!("{stem}{}", std::env::consts::EXE_SUFFIX);
+        let exe_name = format!("chk{}", std::env::consts::EXE_SUFFIX);
 
-        info!("尝试编译 SPJ {}", checker.source.display());
+        info!("尝试编译题目 {} 的 SPJ", prob.meta.name);
 
         let src_tmp = self.tmp.path().join("ccr-chk-src.cpp");
-        let mut src = assets.load(prob.idx, &checker.source)?;
-        {
-            let mut f = std::fs::File::create(&src_tmp)?;
-            std::io::copy(&mut src, &mut f)?;
-        }
+        assets.copy_to(checker.source, &src_tmp)?;
 
-        for dep in &checker.deps {
-            let mut dep_src = assets.load(prob.idx, dep)?;
-            let dep_name = dep.file_name().context("依赖路径缺少文件名")?.to_owned();
+        for (dep_path, dep_asset) in &checker.deps {
+            let dep_name = dep_path
+                .file_name()
+                .context("依赖路径缺少文件名")?
+                .to_owned();
             let dep_tmp = self.tmp.path().join(&dep_name);
-            {
-                let mut f = std::fs::File::create(&dep_tmp)?;
-                std::io::copy(&mut dep_src, &mut f)?;
-            }
+            assets.copy_to(*dep_asset, &dep_tmp)?;
         }
 
         let chk_out = self.tmp.path().join(&exe_name);
@@ -401,7 +391,7 @@ impl CcrPlusDumper {
             .status()
             .context("执行 g++ 失败")?;
         if !status.success() {
-            bail!("SPJ 编译错误：{}", checker.source.display());
+            bail!("SPJ 编译错误：{}", prob.meta.name);
         }
 
         Ok(exe_name)
@@ -425,24 +415,20 @@ impl Dumper for CcrPlusDumper {
 
             // 复制数据文件（输入/输出）
             for case in &prob.data {
-                files.push(OutputFile::File {
-                    path: PathBuf::from(format!("{}/{}", pdir, rel_name(&case.input))),
-                    bytes: assets.load(prob.idx, &case.input)?,
+                files.push(OutputFile::Asset {
+                    path: PathBuf::from(format!("{}/{}.in", pdir, case.id)),
+                    asset: case.input,
                 });
-                files.push(OutputFile::File {
-                    path: PathBuf::from(format!("{}/{}", pdir, rel_name(&case.output))),
-                    bytes: assets.load(prob.idx, &case.output)?,
+                files.push(OutputFile::Asset {
+                    path: PathBuf::from(format!("{}/{}.ans", pdir, case.id)),
+                    asset: case.output,
                 });
             }
 
             // 校验器：有自定义 SPJ 则编译生成；否则用内置全文比较
-            let checker = if let Some(checker) = &prob.checker {
+            let checker = if prob.checker.is_some() {
                 let exe_name = self.compile_checker(&*assets, prob)?;
-                let stem = checker
-                    .source
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "chk".to_string());
+                let stem = "chk".to_string();
                 files.push(OutputFile::File {
                     path: PathBuf::from(format!("{}/{}", pdir, exe_name)),
                     bytes: Box::new(KeepAliveReader::new(

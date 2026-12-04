@@ -18,7 +18,7 @@ indexmap.workspace = true
 serde.workspace = true
 serde_bytes = "0.11.19"
 serde_many.workspace = true
-thiserror = "2.0.21"
+thiserror.workspace = true
 
 [dependencies.tuack-ng-parser]
 workspace = true
