@@ -129,3 +129,28 @@ fn find_file_in_store(assets_dirs: &[PathBuf], sha256: &str) -> Result<PathBuf> 
 
     bail!("在所有 assets 目录中未找到文件 {}", sha256)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::FsAssetProvider;
+
+    #[test]
+    fn image_uris_use_forward_slashes() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("img").join("sub")).unwrap();
+        fs::write(dir.path().join("img").join("sub").join("a.png"), []).unwrap();
+
+        let ast = tuack_ng_parser::parse("![a](img/sub/a.png)");
+        let (ast, images) = rewrite_images(ast, dir.path(), &mut FsAssetProvider::new()).unwrap();
+
+        assert_eq!(
+            images.keys().cloned().collect::<Vec<_>>(),
+            vec!["asset://img/sub/a.png".to_string()]
+        );
+        assert_eq!(
+            ImageCollector::collect(&ast),
+            vec!["asset://img/sub/a.png".to_string()]
+        );
+    }
+}
