@@ -4,7 +4,14 @@
 //! - [`Renderer`] / [`renderer!`](crate::renderer!)：渲染题面
 //! - [`Dumper`] / [`dumper!`](crate::dumper!)：导出到评测系统
 //!
-//! 实现对应 trait 并用宏注册后，编解码、内存与错误处理均由 SDK 接管。
+//! 三个 trait 都由 `tuack-lib` 定义，本 crate 只重导出；宏负责编解码、资源代理、
+//! 内存与错误处理。类型需实现 trait 与 [`Default`]，SDK 在每次调用时新建实例。
+//!
+//! 题目资源经 trait 方法的 `assets` 参数（[`AssetProvider`]）取得；要把资源整份落到
+//! 组件可见的路径（如 `/tmp`）而不经过 wasm 内存，用 [`AssetProvider::copy_to`]。
+//! 把未读过的流放进
+//! [`OutputFile::File`] 返回时，SDK 只回传句柄，宿主从流的当前位置继续拷贝，因此
+//! 不要提前 `read`——那样产物会从读到的地方开始。
 //!
 //! # Examples
 //!
@@ -13,13 +20,10 @@
 //! #![no_main]
 //! use tuack_plugin_sdk::{processor, Document, Error, Processor, ProcessorOutput};
 //!
+//! #[derive(Default)]
 //! struct MyProcessor;
 //!
 //! impl Processor for MyProcessor {
-//!     fn new() -> Self {
-//!         MyProcessor
-//!     }
-//!
 //!     fn process(&self, doc: Document) -> Result<ProcessorOutput, Error> {
 //!         Ok(ProcessorOutput {
 //!             ast: doc,
@@ -35,8 +39,8 @@ pub use extism_pdk;
 pub use extism_pdk::{Error, Json, host_fn};
 pub use log;
 pub use tuack_lib::dump::{
-    DumpCase, DumpChecker, DumpConfig, DumpDocument, DumpFile, DumpProblem, DumpSample,
-    DumpSubtask, ScorePolicy,
+    DumpCase, DumpChecker, DumpConfig, DumpDocument, DumpProblem, DumpSample, DumpSubtask,
+    ScorePolicy,
 };
 pub use tuack_lib::plugin::{
     AssetChunk, AssetError, CommandError, CommandResult, DumperOutput, OutputSpec, PathError,
@@ -46,6 +50,7 @@ pub use tuack_lib::ren::{
     DateInfo, Problem, ProblemMeta, ProblemType, ProcessorOutput, RenConfig, RenParams,
     RenderDocument, SupportLanguage,
 };
+pub use tuack_lib::utils::asset::Asset;
 pub use tuack_lib::utils::output::OutputFile;
 pub use tuack_ng_parser::ast::Document;
 
@@ -56,12 +61,13 @@ mod output;
 mod processor;
 mod renderer;
 
-pub use dumper::Dumper;
-pub use host::{AssetReader, command, get_path};
+pub use tuack_lib::dump::Dumper;
+pub use tuack_lib::ren::{RenProcessor as Processor, Renderer};
+pub use tuack_lib::utils::asset::AssetProvider;
+
+pub use host::{HostAssetProvider, command, get_path};
 pub use logger::__init_logger;
 pub use output::__to_specs;
-pub use processor::Processor;
-pub use renderer::Renderer;
 
 /// 将错误回传给宿主（供 [`processor!`](crate::processor!) /
 /// [`renderer!`](crate::renderer!) / [`dumper!`](crate::dumper!) 宏内部使用）。
@@ -69,6 +75,8 @@ pub use renderer::Renderer;
 pub fn __report_error(e: &extism_pdk::Error) {
     let err = format!("{:?}", e);
     let mem = extism_pdk::Memory::from_bytes(&err).unwrap();
+    // SAFETY: `mem` 指向本次分配的错误字符串；`Memory` 不在 Drop 时释放，函数返回后偏移仍然
+    // 有效，宿主随后读取。
     unsafe {
         extism_pdk::extism::error_set(mem.offset());
     }

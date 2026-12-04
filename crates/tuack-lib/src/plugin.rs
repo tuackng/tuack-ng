@@ -10,7 +10,7 @@
 ///
 /// 兼容性判据：major 相同且 minor 不高于本版本（patch 不参与判定）；
 /// 破坏性变更升 major，兼容性新增升 minor。
-pub const PLUGIN_API_VERSION: &str = "2.0.0";
+pub const PLUGIN_API_VERSION: &str = "3.0.0";
 
 mod asset;
 mod command;

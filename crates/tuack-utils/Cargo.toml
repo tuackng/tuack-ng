@@ -21,6 +21,7 @@ serde_json.workspace = true
 serde_many.workspace = true
 sysinfo.workspace = true
 tempfile.workspace = true
+thiserror.workspace = true
 tokio = { version = "1.54.1", features = [
     "macros",
     "process",
@@ -49,6 +50,7 @@ semver = "1.0.28"
 shellwords = "1.1.0"
 strfmt = "0.2.6"
 toml = "1.1.8"
+inventory = "0.3"
 
 [dependencies.tuack-ng-parser]
 workspace = true

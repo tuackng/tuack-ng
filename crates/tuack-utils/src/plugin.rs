@@ -1,6 +1,11 @@
-//! 插件系统：[`manifest`] 定义插件包清单，[`manager::PluginManager`] 负责发现、校验并实例化组件。
+//! 插件包清单与插件组件的发现、加载。
 
+mod discovery;
 pub(crate) mod extism;
-pub(crate) mod factory;
+mod factory;
 pub mod manager;
 pub mod manifest;
+mod registry;
+
+pub(crate) use registry::Wasm;
+mod template;

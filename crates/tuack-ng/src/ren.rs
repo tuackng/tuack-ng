@@ -10,6 +10,8 @@ use tuack_lib::ren::{
     DateInfo, Problem, RenConfig, RenParams, RenProcessor, RenderDocument, SupportLanguage,
 };
 use tuack_ng_parser::parse;
+
+use tuack_lib::utils::output::resolve_outputs;
 use tuack_utils::assets::FsAssetProvider;
 use tuack_utils::plugin::manager::RenderOptions;
 use tuack_utils::ren::renderers::{ImageCollector, rewrite_images};
@@ -181,7 +183,7 @@ fn build_render_document(
 
         let mut ast = parse(&content);
         for processor in processors {
-            let output = processor.process(&ast)?;
+            let output = processor.process(ast)?;
             ast = output.ast;
             if !output.warnings.is_empty() {
                 let joined = output
@@ -198,10 +200,7 @@ fn build_render_document(
             }
         }
 
-        // 图片与素材登记均按题目序号 idx 关联，供渲染器解析相对资源
-        let (ast, images) = rewrite_images(ast, idx as u64)?;
-
-        assets.register(idx as u64, problem_config.path.clone());
+        let (ast, images) = rewrite_images(ast, &problem_config.path, &mut assets)?;
 
         problems.push(Problem {
             idx: idx as u64,
@@ -256,6 +255,14 @@ fn ren(
     let tmp_dir = tmp.path().to_path_buf();
     info!("创建临时目录 {}", tmp_dir.display());
 
+    let failed = |error: anyhow::Error| -> anyhow::Error {
+        let error = error.context("渲染失败");
+        msg_error!("{:?}", error);
+        msg_info!("保留临时目录 {} 以供调试", tmp_dir.display());
+        std::mem::forget(tmp.clone());
+        user_error!().into()
+    };
+
     let problem_pb = gctx()
         .multiprogress
         .add(ProgressBar::new(if problem.is_some() {
@@ -295,30 +302,18 @@ fn ren(
     problem_pb.finish_and_clear();
 
     info!("开始渲染 {}", day_config.name);
+    let kept = assets.clone();
     let render_result = with_spinner(format!("渲染 {}", day_config.name), || {
         renderer.render(&doc, Box::new(assets))
     });
 
-    let (target, files) = match render_result {
-        Ok(result) => result,
-        Err(e) => {
-            msg_error!("渲染失败：{:?}", e);
-            msg_info!("保留临时目录 {} 以供调试", tmp_dir.display());
-            // Arc<TempDir> 无 keep()；泄漏一个引用阻止 drop，从而保留目录
-            std::mem::forget(tmp.clone());
-            user_bail!();
-        }
-    };
+    let (target, files) = render_result.map_err(failed)?;
+
+    let files = resolve_outputs(files, &kept).map_err(failed)?;
 
     // 主产物路径：完成提示与自动打开共用同一路径。
     let main_artifact = statements_dir.join(&target);
-    if let Err(e) = crate::utils::filesystem::write_outputs(statements_dir, files) {
-        msg_error!("写入渲染结果失败：{:?}", e);
-        msg_info!("保留临时目录 {} 以供调试", tmp_dir.display());
-        // 同上
-        std::mem::forget(tmp.clone());
-        user_bail!();
-    }
+    crate::utils::filesystem::write_outputs(statements_dir, files).map_err(failed)?;
     msg_info!("结果已保存到 {}", main_artifact.display());
 
     if !args.no_auto_open {

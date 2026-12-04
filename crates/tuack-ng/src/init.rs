@@ -232,7 +232,10 @@ fn init_context(
             "插件 {} 加载失败（{}）：{}",
             status.name,
             status.dir.display(),
-            status.reason().unwrap_or("")
+            status
+                .reason()
+                .map(|e| format!("{e:#}"))
+                .unwrap_or_default()
         );
     }
     let failed_plugins = plugins.failed_plugins().count();

@@ -4,11 +4,13 @@
 //! 必需的 I/O，但资源均经 [`AssetProvider`] 单独注入，不直接接触配置。
 
 use std::collections::BTreeMap;
+
+use indexmap::IndexMap;
 use std::path::PathBuf;
 
 use crate::prelude::*;
 use crate::problem::ProblemMeta;
-use crate::utils::asset::AssetProvider;
+use crate::utils::asset::{Asset, AssetProvider};
 use crate::utils::output::OutputFile;
 
 /// 评分策略
@@ -38,10 +40,10 @@ pub struct DumpCase {
     pub id: u32,
     pub score: u32,
     pub subtask: u32,
-    /// 输入相对路径（如 `data/1.in`）
-    pub input: PathBuf,
-    /// 输出相对路径（如 `data/1.ans`）
-    pub output: PathBuf,
+    /// 输入资源
+    pub input: Asset,
+    /// 输出资源
+    pub output: Asset,
 }
 
 /// 子任务：测试点集合与评分方式
@@ -56,23 +58,17 @@ pub struct DumpSubtask {
 /// 样例（相对路径，如 `sample/a.in`）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DumpSample {
-    pub input: PathBuf,
-    pub output: PathBuf,
-}
-
-/// 一个待导出的文件，相对题目根的逻辑路径
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DumpFile {
-    pub path: PathBuf,
+    pub input: Asset,
+    pub output: Asset,
 }
 
 /// 校验器信息（源文件与依赖）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DumpChecker {
-    /// 源文件逻辑路径（如 `data/chk/chk.cpp`）
-    pub source: PathBuf,
-    /// 依赖文件逻辑路径列表（如 `data/chk/testlib.h`），编译时需随源码一起拷贝
-    pub deps: Vec<PathBuf>,
+    /// 源文件资源
+    pub source: Asset,
+    /// 依赖：键为拷贝时的相对路径（如 `data/chk/testlib.h`）
+    pub deps: IndexMap<PathBuf, Asset>,
 }
 
 /// 单题导出数据
@@ -84,8 +80,8 @@ pub struct DumpProblem {
     pub data: Vec<DumpCase>,
     pub subtasks: BTreeMap<u32, DumpSubtask>,
     pub samples: Vec<DumpSample>,
-    /// down/ 下非样例的附加文件
-    pub extra_down: Vec<DumpFile>,
+    /// down/ 下非样例的附加文件：键为相对题目根的布局路径
+    pub extra_down: IndexMap<PathBuf, Asset>,
     /// 校验器（源文件 + 依赖）
     pub checker: Option<DumpChecker>,
 }

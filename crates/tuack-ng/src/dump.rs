@@ -3,11 +3,14 @@ use crate::utils::problem::meta;
 use clap::Args;
 use path_slash::PathExt;
 use tuack_lib::dump::{
-    DumpCase, DumpChecker, DumpConfig, DumpDocument, DumpFile, DumpProblem, DumpSample,
-    DumpSubtask, ScorePolicy,
+    DumpCase, DumpChecker, DumpConfig, DumpDocument, DumpProblem, DumpSample, DumpSubtask,
+    ScorePolicy,
 };
+
+use tuack_lib::utils::asset::Asset;
+use tuack_lib::utils::output::resolve_outputs;
 use tuack_utils::assets::FsAssetProvider;
-use tuack_utils::utils::resolve_relative_within;
+use tuack_utils::utils::{resolve_relative_within, resolve_within};
 use walkdir::WalkDir;
 
 #[derive(Args, Debug)]
@@ -22,18 +25,22 @@ pub struct DumpArgs {
     pub target: Option<String>,
 }
 
-/// 递归枚举 down/ 目录的附加文件
-fn collect_extra_down(dir: &Path) -> Result<Vec<DumpFile>> {
-    let mut files = Vec::new();
+/// 递归枚举 down/ 目录的附加文件，并登记为资源
+fn collect_extra_down(
+    dir: &Path,
+    assets: &mut FsAssetProvider,
+) -> Result<IndexMap<PathBuf, Asset>> {
+    let mut files = IndexMap::new();
     for entry in WalkDir::new(dir).min_depth(1).sort_by_file_name() {
         let entry = entry?;
         if !entry.file_type().is_file() {
             continue;
         }
         let rel = entry.path().strip_prefix(dir)?.to_slash_lossy();
-        files.push(DumpFile {
-            path: PathBuf::from(format!("down/{rel}")),
-        });
+        files.insert(
+            PathBuf::from(format!("down/{rel}")),
+            assets.allocate(entry.path().to_path_buf()),
+        );
     }
     Ok(files)
 }
@@ -53,8 +60,6 @@ fn build_dump_document(
     let mut assets = FsAssetProvider::new();
     let mut problems = Vec::new();
     for (idx, (_, prob)) in day.subconfig.iter().enumerate() {
-        assets.register(idx as u64, prob.path.clone());
-
         let data_base = prob.path.join("data");
         let data = match prob
             .runtime
@@ -79,8 +84,8 @@ fn build_dump_document(
                     id: case.id,
                     score: case.score,
                     subtask: case.subtask,
-                    input: Path::new("data").join(input),
-                    output: Path::new("data").join(output),
+                    input: assets.allocate(data_base.join(&input)),
+                    output: assets.allocate(data_base.join(&output)),
                 })
             })
             .collect::<Result<Vec<_>>>()
@@ -131,8 +136,8 @@ fn build_dump_document(
                         )
                     })?;
                 Ok(DumpSample {
-                    input: Path::new("sample").join(input),
-                    output: Path::new("sample").join(output),
+                    input: assets.allocate(sample_base.join(&input)),
+                    output: assets.allocate(sample_base.join(&output)),
                 })
             })
             .collect::<Result<Vec<_>>>()
@@ -141,16 +146,30 @@ fn build_dump_document(
             Err(error) => user_bail!("{error:#}"),
         };
 
-        let checker = prob.checker.as_ref().map(|c| DumpChecker {
-            source: PathBuf::from(&c.data.source),
-            deps: c.data.deps.iter().map(PathBuf::from).collect(),
-        });
+        let checker = match prob.checker.as_ref() {
+            Some(c) => {
+                let source = assets.allocate(
+                    resolve_within(&prob.path, Path::new(&c.data.source)).with_context(|| {
+                        format!("无法解析题目 {} 的校验器源码 {}", prob.name, c.data.source)
+                    })?,
+                );
+                let mut deps = IndexMap::new();
+                for dep in &c.data.deps {
+                    let path = resolve_within(&prob.path, Path::new(dep)).with_context(|| {
+                        format!("无法解析题目 {} 的校验器依赖 {}", prob.name, dep)
+                    })?;
+                    deps.insert(PathBuf::from(dep), assets.allocate(path));
+                }
+                Some(DumpChecker { source, deps })
+            }
+            None => None,
+        };
 
         let extra_dir = prob.path.join("down");
         let extra_down = if extra_dir.exists() {
-            collect_extra_down(&extra_dir)?
+            collect_extra_down(&extra_dir, &mut assets)?
         } else {
-            Vec::new()
+            IndexMap::new()
         };
 
         problems.push(DumpProblem {
@@ -196,20 +215,22 @@ fn dump_main(
 
     let dumper = gctx().plugins.dumper(target, tmp.clone())?;
 
-    let (files, warnings) = match dumper.dump(&doc, Box::new(assets)) {
-        Ok(result) => result,
-        Err(e) => {
-            msg_error!("导出失败：{:?}", e);
-            msg_info!("保留临时目录 {} 以供调试", tmp.path().display());
-            // 故意泄漏临时目录，使其不被自动清理，便于事后调试
-            std::mem::forget(tmp.clone());
-            user_bail!();
-        }
+    let failed = |error: anyhow::Error| -> anyhow::Error {
+        let error = error.context("导出失败");
+        msg_error!("{:?}", error);
+        msg_info!("保留临时目录 {} 以供调试", tmp.path().display());
+        std::mem::forget(tmp.clone());
+        user_error!().into()
     };
+
+    let kept = assets.clone();
+    let (files, warnings) = dumper.dump(&doc, Box::new(assets)).map_err(failed)?;
 
     for warning in &warnings {
         msg_warn!("{}", warning);
     }
+
+    let files = resolve_outputs(files, &kept).map_err(failed)?;
 
     let out_dir = dump_dir.join(target);
     if out_dir.exists() {
@@ -217,13 +238,7 @@ fn dump_main(
     }
     fs::create_dir_all(&out_dir)?;
 
-    if let Err(e) = crate::utils::filesystem::write_outputs(&out_dir, files) {
-        msg_error!("写入导出结果失败：{:?}", e);
-        msg_info!("保留临时目录 {} 以供调试", tmp.path().display());
-        // 故意泄漏临时目录，使其不被自动清理，便于事后调试
-        std::mem::forget(tmp.clone());
-        user_bail!();
-    }
+    crate::utils::filesystem::write_outputs(&out_dir, files).map_err(failed)?;
     msg_info!("导出完成，输出目录 {}", out_dir.display());
 
     Ok(())

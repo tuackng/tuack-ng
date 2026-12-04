@@ -43,6 +43,13 @@ pub struct ArbiterDumper {
     assets_dirs: Vec<PathBuf>,
 }
 
+inventory::submit! {
+    super::DumperRegistration {
+        name: "arbiter",
+        build: |tmp, assets| Ok(Box::new(ArbiterDumper::new(tmp, assets.to_vec()))),
+    }
+}
+
 impl ArbiterDumper {
     pub fn new(tmp: Arc<TempDir>, assets_dirs: Vec<PathBuf>) -> Self {
         Self { tmp, assets_dirs }
@@ -62,20 +69,15 @@ impl ArbiterDumper {
         if let Some(checker) = &prob.checker {
             info!("发现 chk，尝试编译。");
             let src_tmp = self.tmp.path().join("chk-src.cpp");
-            let mut src = assets.load(prob.idx, &checker.source)?;
-            {
-                let mut f = std::fs::File::create(&src_tmp)?;
-                std::io::copy(&mut src, &mut f)?;
-            }
+            assets.copy_to(checker.source, &src_tmp)?;
 
-            for dep in &checker.deps {
-                let mut dep_src = assets.load(prob.idx, dep)?;
-                let dep_name = dep.file_name().context("依赖路径缺少文件名")?.to_owned();
+            for (dep_path, dep_asset) in &checker.deps {
+                let dep_name = dep_path
+                    .file_name()
+                    .context("依赖路径缺少文件名")?
+                    .to_owned();
                 let dep_tmp = self.tmp.path().join(&dep_name);
-                {
-                    let mut f = std::fs::File::create(&dep_tmp)?;
-                    std::io::copy(&mut dep_src, &mut f)?;
-                }
+                assets.copy_to(*dep_asset, &dep_tmp)?;
             }
 
             let status = Command::new("g++")
@@ -88,7 +90,7 @@ impl ArbiterDumper {
                 .context("执行 g++ 失败")?;
 
             if !status.success() {
-                warnings.push(format!("chk 编译失败：{}", checker.source.display()));
+                warnings.push(format!("chk 编译失败：{}", prob.meta.name));
                 return Ok(None);
             }
             return Ok(Some(Box::new(KeepAliveReader::new(
@@ -265,26 +267,21 @@ impl Dumper for ArbiterDumper {
                 let in_name = format!("{}{}.in", prob.meta.name, idx);
                 let ans_name = format!("{}{}.ans", prob.meta.name, idx);
 
-                let input = assets.load(prob.idx, &case.input)?;
-                let output = assets.load(prob.idx, &case.output)?;
-                let eval_input = assets.load(prob.idx, &case.input)?;
-                let eval_output = assets.load(prob.idx, &case.output)?;
-
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!("main/data/{}", in_name)),
-                    bytes: input,
+                    asset: case.input,
                 });
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!("main/data/{}", ans_name)),
-                    bytes: output,
+                    asset: case.output,
                 });
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!("main/evaldata/{}", in_name)),
-                    bytes: eval_input,
+                    asset: case.input,
                 });
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!("main/evaldata/{}", ans_name)),
-                    bytes: eval_output,
+                    asset: case.output,
                 });
 
                 let mark = if prob.subtasks.len() > 1 {
@@ -353,23 +350,23 @@ impl Dumper for ArbiterDumper {
 
             for (idx, sample) in prob.samples.iter().enumerate() {
                 let idx = idx + 1;
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!("{}/{}{}.in", prob_down_dir, prob.meta.name, idx)),
-                    bytes: assets.load(prob.idx, &sample.input)?,
+                    asset: sample.input,
                 });
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!("{}/{}{}.ans", prob_down_dir, prob.meta.name, idx)),
-                    bytes: assets.load(prob.idx, &sample.output)?,
+                    asset: sample.output,
                 });
             }
 
-            // 拷贝 down/ 目录下不属于 sample 的附加文件（保留文件树）
-            for file in &prob.extra_down {
-                let rel = file.path.strip_prefix("down/").unwrap_or(&file.path);
+            // 拷贝 down/ 目录下的附加文件
+            for (path, asset) in &prob.extra_down {
+                let rel = path.strip_prefix("down/").unwrap_or(path);
                 info!("发现附加文件 {}", rel.display());
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!("{}/{}", prob_down_dir, rel.display())),
-                    bytes: assets.load(prob.idx, &file.path)?,
+                    asset: *asset,
                 });
             }
         }

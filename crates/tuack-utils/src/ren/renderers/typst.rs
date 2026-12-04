@@ -1,11 +1,12 @@
 use crate::prelude::*;
 use crate::utils::KeepAliveReader;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use tempfile::TempDir;
 use tuack_lib::ren::{ProblemType, RenderDocument, Renderer};
-use tuack_lib::utils::asset::AssetProvider;
+use tuack_lib::utils::asset::{Asset, AssetProvider};
 use tuack_lib::utils::output::OutputFile;
 use tuack_ng_parser::printers::render_typst;
+use tuack_ng_parser::transform::Transform;
 
 mod datajson;
 use datajson::{DataJson, DateInfo, Problem, SupportLanguage};
@@ -15,6 +16,13 @@ pub struct TypstRenderer {
     tmp: Arc<TempDir>,
     /// 模板/工作目录（WASI 工作区 `/tmp`），构造前须已放入模板文件
     work_dir: PathBuf,
+}
+
+inventory::submit! {
+    crate::ren::RendererRegistration {
+        name: "typst",
+        build: |tmp| Ok(Box::new(TypstRenderer::new(tmp)?)),
+    }
 }
 
 impl TypstRenderer {
@@ -115,28 +123,14 @@ impl TypstRenderer {
         }
     }
 
-    /// 将各题图片流写入模板目录 img/ 下，供 typst 按相对路径引用（按目标路径去重）
-    fn write_images(
-        &self,
-        assets: &dyn AssetProvider,
-        images: &[(u64, PathBuf, PathBuf)],
-    ) -> Result<()> {
+    /// 将各题图片写入模板目录 img/ 下，供 typst 按相对路径引用
+    fn write_images(&self, assets: &dyn AssetProvider, images: &[(PathBuf, Asset)]) -> Result<()> {
         let img_dir = self.work_dir.join("img");
-        let mut seen = HashSet::new();
-        for (idx, url, target) in images {
-            if !seen.insert(target.clone()) {
-                continue;
-            }
+        for (target, asset) in images {
             let rel = target
                 .strip_prefix("img/")
                 .context(format!("图片路径不合法 {}", target.display()))?;
-            let dest = img_dir.join(rel);
-            if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            let mut stream = assets.load(*idx, url)?;
-            let mut file = std::fs::File::create(&dest)?;
-            std::io::copy(&mut stream, &mut file)?;
+            assets.copy_to(*asset, &img_dir.join(rel))?;
         }
         Ok(())
     }
@@ -152,15 +146,26 @@ impl Renderer for TypstRenderer {
 
         let mut images = Vec::new();
         for problem in &doc.problems {
-            let typst_output = format!("#import \"utils.typ\": *\n{}", render_typst(&problem.ast));
+            let mut ast = problem.ast.clone();
+            let mut paths = HashMap::new();
+            for (uri, asset) in &problem.images {
+                let path = super::image_output_path(problem.idx, uri)
+                    .with_context(|| format!("图片引用不合法 {}", uri))?;
+                paths.insert(uri.clone(), path.clone());
+                images.push((path, *asset));
+            }
+            ast.transform_image_urls(|url| {
+                paths
+                    .get(url)
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_else(|| url.to_string())
+            });
+
+            let typst_output = format!("#import \"utils.typ\": *\n{}", render_typst(&ast));
             fs::write(
                 self.work_dir.join(format!("problem-{}.typ", problem.idx)),
                 typst_output,
             )?;
-
-            for (url, target) in &problem.images {
-                images.push((problem.idx, url.clone(), target.clone()));
-            }
         }
 
         // 模板会无条件 include precaution.typ，无注意事项时写空文件

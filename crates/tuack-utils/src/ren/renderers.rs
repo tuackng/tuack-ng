@@ -1,9 +1,17 @@
+//! 渲染器实现，以及图片路径改写与模板解包。
+
+pub mod markdown;
+pub mod typst;
+
 use tuack_ng_parser::ast::Document;
 use tuack_ng_parser::ast::inline::Image;
 use tuack_ng_parser::transform::Transform;
 use tuack_ng_parser::visitor::{VisitWith, Visitor};
 
 use crate::prelude::*;
+use tuack_lib::utils::asset::Asset;
+
+use crate::assets::FsAssetProvider;
 
 /// 收集文档中引用的所有图片 URL（去重）
 #[derive(Default)]
@@ -28,47 +36,52 @@ impl Visitor for ImageCollector {
     }
 }
 
+/// 把正文里的图片引用（`asset://img/...`）映射为产物路径 `img/{题号}/...`。
+pub(crate) fn image_output_path(problem_idx: u64, uri: &str) -> Option<PathBuf> {
+    let rel = uri.strip_prefix("asset://img/")?;
+    Some(Path::new("img").join(problem_idx.to_string()).join(rel))
+}
+
 /// 检查并重写文档中的图片 URL，返回 `(重写后的 AST, 原始 URL -> 目标 URL 映射)`
 ///
 /// # Errors
 ///
-/// 存在不以 `img/`（或 `./img/`）开头，或含目录穿越（`..`、根目录、盘符组件）的图片 URL 时
-/// 返回 `Err`，消息汇总全部不合法 URL。
-pub fn rewrite_images(ast: Document, idx: u64) -> Result<(Document, IndexMap<PathBuf, PathBuf>)> {
-    use std::path::Component;
-
+/// 存在不以 `img/`（或 `./img/`）开头，或路径落在 `img/` 之外的图片 URL 时返回 `Err`，
+/// 消息汇总全部不合法 URL。
+pub fn rewrite_images(
+    ast: Document,
+    problem_dir: &Path,
+    assets: &mut FsAssetProvider,
+) -> Result<(Document, IndexMap<String, Asset>)> {
     let mut ast = ast;
-    let mut map = IndexMap::new();
+    let mut images: IndexMap<String, Asset> = IndexMap::new();
     let mut invalid: Vec<String> = Vec::new();
     ast.transform_image_urls(|url| {
-        if let Some(rel) = url
+        let Some(rel) = url
             .strip_prefix("./img/")
             .or_else(|| url.strip_prefix("img/"))
-        {
-            let traversal = Path::new(rel).components().any(|c| {
-                matches!(
-                    c,
-                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
-                )
-            });
-            if traversal {
-                invalid.push(format!("图片 URL {} 不合法，不允许目录穿越", url));
-                url.to_string()
-            } else {
-                let target = format!("img/{}/{}", idx, rel);
-                map.entry(PathBuf::from(url))
-                    .or_insert_with(|| PathBuf::from(&target));
-                target
-            }
-        } else {
+        else {
             invalid.push(format!("图片 URL {} 不合法，只支持 img/ 下的图片", url));
-            url.to_string()
-        }
+            return url.to_string();
+        };
+        let img_base = problem_dir.join("img");
+        let rel = match crate::utils::resolve_relative_within(&img_base, Path::new(rel)) {
+            Ok(rel) => rel,
+            Err(e) => {
+                invalid.push(format!("图片 URL {} 不合法：{e:#}", url));
+                return url.to_string();
+            }
+        };
+        let uri = format!("asset://img/{}", rel.display());
+        images
+            .entry(uri.clone())
+            .or_insert_with(|| assets.allocate(img_base.join(&rel)));
+        uri
     });
     if !invalid.is_empty() {
         bail!("{}", invalid.join("\n"));
     }
-    Ok((ast, map))
+    Ok((ast, images))
 }
 
 /// 从 assets store 按 `filelist`（相对路径 -> store 内文件名）解压模板到目标目录

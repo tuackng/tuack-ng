@@ -74,6 +74,13 @@ pub struct LemonDumper {
     tmp: Arc<TempDir>,
 }
 
+inventory::submit! {
+    super::DumperRegistration {
+        name: "lemon",
+        build: |tmp, _| Ok(Box::new(LemonDumper::new(tmp))),
+    }
+}
+
 impl LemonDumper {
     pub fn new(tmp: Arc<TempDir>) -> Self {
         Self { tmp }
@@ -94,19 +101,19 @@ impl Dumper for LemonDumper {
 
         for prob in &doc.problems {
             for case in &prob.data {
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!(
                         "data/{}/{}{}.in",
                         prob.meta.name, prob.meta.name, case.id
                     )),
-                    bytes: assets.load(prob.idx, &case.input)?,
+                    asset: case.input,
                 });
-                files.push(OutputFile::File {
+                files.push(OutputFile::Asset {
                     path: PathBuf::from(format!(
                         "data/{}/{}{}.ans",
                         prob.meta.name, prob.meta.name, case.id
                     )),
-                    bytes: assets.load(prob.idx, &case.output)?,
+                    asset: case.output,
                 });
             }
 
@@ -158,20 +165,15 @@ impl Dumper for LemonDumper {
 
                 // 源码与依赖经 assets 读取写入 tmp，再 g++ 编译
                 let src_tmp = self.tmp.path().join("chk-src.cpp");
-                let mut src = assets.load(prob.idx, &checker.source)?;
-                {
-                    let mut f = std::fs::File::create(&src_tmp)?;
-                    std::io::copy(&mut src, &mut f)?;
-                }
+                assets.copy_to(checker.source, &src_tmp)?;
 
-                for dep in &checker.deps {
-                    let mut dep_src = assets.load(prob.idx, dep)?;
-                    let dep_name = dep.file_name().context("依赖路径缺少文件名")?.to_owned();
+                for (dep_path, dep_asset) in &checker.deps {
+                    let dep_name = dep_path
+                        .file_name()
+                        .context("依赖路径缺少文件名")?
+                        .to_owned();
                     let dep_tmp = self.tmp.path().join(&dep_name);
-                    {
-                        let mut f = std::fs::File::create(&dep_tmp)?;
-                        std::io::copy(&mut dep_src, &mut f)?;
-                    }
+                    assets.copy_to(*dep_asset, &dep_tmp)?;
                 }
 
                 let chk_out = self.tmp.path().join(&chk_name);

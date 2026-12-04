@@ -1,22 +1,22 @@
 use crate::prelude::*;
 use std::fs;
 use std::path::Path;
-use tuack_lib::utils::output::OutputFile;
+use tuack_lib::utils::output::ResolvedOutputFile;
 
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-/// 将 [`OutputFile`] 产物写入输出目录。
-pub fn write_outputs(base: &Path, files: Vec<OutputFile>) -> Result<()> {
+/// 将 [`ResolvedOutputFile`] 产物写入输出目录。
+pub fn write_outputs(base: &Path, files: Vec<ResolvedOutputFile>) -> Result<()> {
     for file in files {
         match file {
-            OutputFile::Dir(path) => {
+            ResolvedOutputFile::Dir(path) => {
                 let target = base.join(&path);
                 fs::create_dir_all(&target)
                     .with_context(|| format!("创建目录 {} 失败", target.display()))?;
                 info!("创建目录 {}", target.display());
             }
-            OutputFile::File { path, bytes } => {
+            ResolvedOutputFile::File { path, bytes } => {
                 let target = base.join(&path);
                 if let Some(parent) = target.parent() {
                     fs::create_dir_all(parent)

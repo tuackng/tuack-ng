@@ -1,90 +1,27 @@
-use crate::prelude::*;
-use tuack_lib::ren::{ProcessorOutput, RenProcessor};
-use tuack_ng_parser::ast::Document;
-use tuack_ng_parser::ast::block::{BlockKind, HeadingKind, SetextHeading};
-use tuack_ng_parser::span::Spanned;
+//! 内置处理器与 extism 处理器插件。
 
-pub mod extism;
 pub mod html_table;
 pub mod loj;
+pub mod loj_table;
+pub mod plugin;
+pub mod uoj_title;
 
-/// 内置处理器：`loj_table`
-pub struct LojTableProcessor;
+use tuack_lib::ren::RenProcessor;
 
-/// 内置处理器：`html_table`
-pub struct HtmlTableProcessor;
+pub(crate) type ProcessorFactory = fn() -> Box<dyn RenProcessor>;
 
-/// 内置处理器：`uoj_title`
-pub struct UojTitleProcessor;
-
-impl RenProcessor for LojTableProcessor {
-    fn process(&self, doc: &Document) -> Result<ProcessorOutput> {
-        let mut ast = doc.clone();
-        for block in &mut ast.blocks {
-            if let BlockKind::Table(table) = &mut block.value {
-                *table = loj::loj_unspan(table)?;
-            }
-        }
-        Ok(ProcessorOutput {
-            ast,
-            warnings: Vec::new(),
-        })
-    }
+/// 内置处理器的注册项：构造名与构造函数，启动时由 [`inventory`] 汇总。
+pub(crate) struct ProcessorRegistration {
+    pub name: &'static str,
+    pub build: ProcessorFactory,
 }
 
-impl RenProcessor for HtmlTableProcessor {
-    fn process(&self, doc: &Document) -> Result<ProcessorOutput> {
-        let mut ast = doc.clone();
-        let mut blocks = Vec::new();
-        for block in &mut ast.blocks {
-            match &block.value {
-                BlockKind::Table(table) => {
-                    blocks.push(Spanned::plain(BlockKind::HtmlBlock(
-                        html_table::table_to_html(table)?,
-                    )));
-                }
-                _ => blocks.push(block.clone()),
-            }
-        }
-        ast.blocks = blocks;
-        Ok(ProcessorOutput {
-            ast,
-            warnings: Vec::new(),
-        })
-    }
-}
+inventory::collect!(ProcessorRegistration);
 
-impl RenProcessor for UojTitleProcessor {
-    fn process(&self, doc: &Document) -> Result<ProcessorOutput> {
-        let mut ast = doc.clone();
-        for block in &mut ast.blocks {
-            if let BlockKind::Heading(heading) = &mut block.value {
-                match &mut heading.kind {
-                    HeadingKind::Atx(level) => {
-                        *level = (*level + 1).min(6);
-                    }
-                    HeadingKind::Setext(setext_heading) => {
-                        heading.kind = match setext_heading {
-                            SetextHeading::Level1 => HeadingKind::Setext(SetextHeading::Level2),
-                            SetextHeading::Level2 => HeadingKind::Atx(3),
-                        };
-                    }
-                }
-            }
-        }
-        Ok(ProcessorOutput {
-            ast,
-            warnings: Vec::new(),
-        })
-    }
-}
-
-/// 构造内置处理器；`name` 取 `loj_table`/`html_table`/`uoj_title`，未知时返回 `None`
+/// 按名称构造内置处理器，未知时返回 `None`。
 pub fn builtin_processor(name: &str) -> Option<Box<dyn RenProcessor>> {
-    match name {
-        "loj_table" => Some(Box::new(LojTableProcessor)),
-        "html_table" => Some(Box::new(HtmlTableProcessor)),
-        "uoj_title" => Some(Box::new(UojTitleProcessor)),
-        _ => None,
-    }
+    inventory::iter::<ProcessorRegistration>
+        .into_iter()
+        .find(|registered| registered.name == name)
+        .map(|registered| (registered.build)())
 }

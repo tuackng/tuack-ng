@@ -1887,6 +1887,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "inventory"
+version = "0.3.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "io-extras"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3535,7 +3544,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -3917,7 +3926,7 @@ dependencies = [
 
 [[package]]
 name = "tuack-plugin-sdk"
-version = "2.0.2"
+version = "3.0.0"
 dependencies = [
  "extism-pdk",
  "log",
@@ -3935,6 +3944,7 @@ dependencies = [
  "extism",
  "html-builder",
  "indexmap",
+ "inventory",
  "lazy_static",
  "log",
  "minijinja",
@@ -3951,6 +3961,7 @@ dependencies = [
  "strfmt",
  "sysinfo",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "toml 1.1.8+spec-1.1.0",
  "tuack-config",
