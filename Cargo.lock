@@ -3951,6 +3951,7 @@ dependencies = [
  "mlua",
  "owo-colors",
  "path-clean",
+ "path-slash",
  "quick-xml",
  "regex",
  "semver",

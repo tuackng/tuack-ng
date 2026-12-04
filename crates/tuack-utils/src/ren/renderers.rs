@@ -3,6 +3,7 @@
 pub mod markdown;
 pub mod typst;
 
+use path_slash::PathExt as _;
 use tuack_ng_parser::ast::Document;
 use tuack_ng_parser::ast::inline::Image;
 use tuack_ng_parser::transform::Transform;
@@ -72,7 +73,7 @@ pub fn rewrite_images(
                 return url.to_string();
             }
         };
-        let uri = format!("asset://img/{}", rel.display());
+        let uri = format!("asset://img/{}", rel.to_slash_lossy());
         images
             .entry(uri.clone())
             .or_insert_with(|| assets.allocate(img_base.join(&rel)));

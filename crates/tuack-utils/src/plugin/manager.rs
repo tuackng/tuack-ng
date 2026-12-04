@@ -97,7 +97,7 @@ impl PluginManager {
         &self.statuses
     }
 
-    /// 按包名查找插件状态（清单解析失败时 `name` 为目录名兜底）。
+    /// 按包名查找插件状态。
     ///
     /// # Errors
     ///

@@ -205,7 +205,12 @@ fn dump_main(
 ) -> Result<()> {
     let (doc, assets) = match build_dump_document(contest, day, daynum) {
         Ok(pair) => pair,
-        Err(e) => user_bail!("{e:#}"),
+        Err(e) if is_reported(&e) => {
+            return Err(e);
+        }
+        Err(e) => {
+            user_bail!("{e:#}");
+        }
     };
     let dump_dir = day.path.join("dump");
 
@@ -216,7 +221,10 @@ fn dump_main(
             .context("创建临时目录失败")?,
     );
 
-    let dumper = gctx().plugins.dumper(target, tmp.clone())?;
+    let dumper = match gctx().plugins.dumper(target, tmp.clone()) {
+        Ok(dumper) => dumper,
+        Err(e) => user_bail!("{e:#}"),
+    };
 
     let failed = |error: anyhow::Error| -> anyhow::Error {
         let error = error.context("导出失败");
