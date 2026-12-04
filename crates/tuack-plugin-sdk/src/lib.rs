@@ -1,39 +1,37 @@
-//! Tuack-NG 处理器 / 渲染器 / 导出器插件的 Rust SDK。
+//! Tuack-NG 插件 Rust SDK。
 //!
-//! - [`Processor`] / [`processor!`](crate::processor!)：处理题目 AST
-//! - [`Renderer`] / [`renderer!`](crate::renderer!)：渲染题面
-//! - [`Dumper`] / [`dumper!`](crate::dumper!)：导出到评测系统
+//! 用 Rust 实现 Tuack-NG 的处理器、渲染器或导出器，编译为 WebAssembly 动态库，
+//! 在插件清单 `plugin.toml` 中按名声明组件；宿主加载后按需调用。本 SDK 负责跨边界
+//! 编解码、资源代理、日志转发与错误回传，插件只需实现对应 trait。
 //!
-//! 三个 trait 都由 `tuack-lib` 定义，本 crate 只重导出；宏负责编解码、资源代理、
-//! 内存与错误处理。类型需实现 trait 与 [`Default`]，SDK 在每次调用时新建实例。
+//! # 三类组件
 //!
-//! 题目资源经 trait 方法的 `assets` 参数（[`AssetProvider`]）取得；要把资源整份落到
-//! 组件可见的路径（如 `/tmp`）而不经过 wasm 内存，用 [`AssetProvider::copy_to`]。
-//! 把未读过的流放进
-//! [`OutputFile::File`] 返回时，SDK 只回传句柄，宿主从流的当前位置继续拷贝，因此
-//! 不要提前 `read`——那样产物会从读到的地方开始。
+//! | 扩展什么 | 实现 trait | 注册宏 |
+//! | --- | --- | --- |
+//! | 变换题面 AST | [`Processor`] | [`processor!`](crate::processor!) |
+//! | 渲染题面 | [`Renderer`] | [`renderer!`](crate::renderer!) |
+//! | 导出到评测系统 | [`Dumper`] | [`dumper!`](crate::dumper!) |
 //!
-//! # Examples
+//! 类型需实现 `Default`；宿主每次调用新建实例，不保留跨调用状态。
 //!
-//! 一个最小处理器插件（编译目标 `wasm32-wasip1`）：
-//! ```ignore
-//! #![no_main]
-//! use tuack_plugin_sdk::{processor, Document, Error, Processor, ProcessorOutput};
+//! 每个组件对应一个导出函数；具体实现方法详见对应文件。
 //!
-//! #[derive(Default)]
-//! struct MyProcessor;
+//! # 宿主能力
 //!
-//! impl Processor for MyProcessor {
-//!     fn process(&self, doc: Document) -> Result<ProcessorOutput, Error> {
-//!         Ok(ProcessorOutput {
-//!             ast: doc,
-//!             warnings: Vec::new(),
-//!         })
-//!     }
-//! }
+//! 插件只能访问自己的 WASI 工作区；其余能力都经宿主代理，用法见各自文档：
 //!
-//! processor!(MyProcessor);
-//! ```
+//! - 题目资源：[`AssetProvider`]
+//! - 产物：[`OutputFile`]
+//! - 外部命令：[`command`]
+//! - 路径：[`get_path`]
+//! - 日志：[`log`]
+//!
+//! # 错误处理
+//!
+//! trait 方法返回 `Result`：`Err` 会让本次调用失败，错误文本转给宿主。
+//!
+//! 建议用 `wasm32-wasip1` 编译；清单中声明组件的 `type` 与 `func`，并让 `pluginapi`
+//! 与本 SDK 版本一致。
 
 pub use extism_pdk;
 pub use extism_pdk::{Error, Json, host_fn};

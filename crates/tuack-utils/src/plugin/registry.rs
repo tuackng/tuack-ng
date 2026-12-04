@@ -221,6 +221,35 @@ impl Registry {
             .with_context(|| format!("查找模板 {name} 失败"))
     }
 
+    /// 模板存在且其引用的渲染器、处理器都可解析时返回 `Ok(())`。
+    ///
+    /// # Errors
+    ///
+    /// `name` 非法、不存在、有歧义，或模板引用的组件不存在时返回 `Err`。
+    pub fn check_template(&self, name: &str) -> Result<()> {
+        let (package, template) = self
+            .resolve(name, |package| &package.templates)
+            .with_context(|| format!("查找模板 {name} 失败"))?;
+        if let Template::Wasm(spec) = template {
+            self.template_reference(&package.name, &spec.renderer, |package| &package.renderers)?;
+            for processor in &spec.processors {
+                self.template_reference(&package.name, processor, |package| &package.processors)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// 名称命中导出器时返回 `Ok(())`。
+    ///
+    /// # Errors
+    ///
+    /// `name` 非法、不存在或有歧义时返回 `Err`。
+    pub fn check_dumper(&self, name: &str) -> Result<()> {
+        self.resolve(name, |package| &package.dumpers)
+            .map(|_| ())
+            .with_context(|| format!("查找导出器 {name} 失败"))
+    }
+
     fn resolve<T>(
         &self,
         name: &str,
@@ -338,12 +367,12 @@ impl Registry {
                     .map(|provider| format!("{provider}/{component}"))
                     .collect();
                 qualified.sort();
-                format!("{component} ({})", qualified.join("、"))
+                format!("{component} ({})", qualified.join(", "))
             })
             .collect()
     }
 
-    /// 列出可直接作为裸名使用的组件；重名组件给出全限定名。
+    /// 每行一个组件：`组件名（提供它的全限定名）`，多个提供者以顿号分隔。
     pub fn template_names(&self) -> Vec<String> {
         self.display_names(|package| &package.templates)
     }

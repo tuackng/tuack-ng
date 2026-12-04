@@ -4,6 +4,36 @@
 ///
 /// 类型需实现 [`tuack_lib::dump::Dumper`] 与 [`Default`]：SDK 在每次调用时新建实例，
 /// 编解码、资源代理、日志初始化与错误回传都由 SDK 接手。第二个参数可指定自定义导出名。
+///
+/// # Examples
+///
+/// ```no_run
+/// use std::path::PathBuf;
+/// use tuack_plugin_sdk::{
+///     AssetProvider, DumpDocument, Dumper, Error, OutputFile, dumper,
+/// };
+///
+/// #[derive(Default)]
+/// struct HelloDumper;
+///
+/// impl Dumper for HelloDumper {
+///     fn dump(
+///         &self,
+///         _doc: &DumpDocument,
+///         _assets: Box<dyn AssetProvider>,
+///     ) -> Result<(Vec<OutputFile>, Vec<String>), Error> {
+///         Ok((
+///             vec![OutputFile::File {
+///                 path: PathBuf::from("hello.txt"),
+///                 bytes: Box::new(std::io::Cursor::new(b"hello\n".to_vec())),
+///             }],
+///             Vec::new(),
+///         ))
+///     }
+/// }
+///
+/// dumper!(HelloDumper);
+/// ```
 #[macro_export]
 macro_rules! dumper {
     ($ty:ty) => {

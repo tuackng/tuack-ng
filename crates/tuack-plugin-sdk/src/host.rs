@@ -53,10 +53,6 @@ impl AssetProvider for HostAssetProvider {
 }
 
 /// 题目资源流：按 [`Read`] 逐块读取 `Asset` 对应的资源。
-///
-/// 注意：此流与宿主持有的流共享当前位置。若先 `read` 到中间或末尾，再把本句柄
-/// 放进 [`OutputFile`](crate::OutputFile) 返回，宿主取流落盘时会从当前位置继续拷贝，
-/// 产物将只含剩余部分（甚至为空）。要整份拷贝，请勿提前 `read`。
 struct AssetReader {
     id: u64,
 }
@@ -113,6 +109,20 @@ impl Drop for AssetReader {
 /// # Errors
 ///
 /// 命令未执行时返回 [`CommandError`]；命令完成执行时返回 `Ok`，退出码非零不算错误。
+///
+/// # Examples
+///
+/// ```no_run
+/// # use tuack_plugin_sdk::{Error, command, get_path};
+/// # fn main() -> Result<(), Error> {
+/// let cwd = get_path("/tmp")?;
+/// let result = command("g++", &["-O2", "-o", "chk", "chk.cpp"], &cwd)?;
+/// if result.exit_code != 0 {
+///     return Err(Error::msg(String::from_utf8_lossy(&result.stderr).into_owned()));
+/// }
+/// # Ok(())
+/// # }
+/// ```
 pub fn command(program: &str, args: &[&str], cwd: &str) -> Result<CommandResult, CommandError> {
     let args = Json(args.iter().map(|s| s.to_string()).collect::<Vec<String>>());
     let cwd = Json(cwd.to_string());
@@ -131,6 +141,18 @@ pub fn command(program: &str, args: &[&str], cwd: &str) -> Result<CommandResult,
 ///
 /// 路径越出工作区、经软链逃逸、非 UTF-8 或指向只读资源目录时返回 [`PathError::Invalid`]；
 /// 宿主侧协议错误包装为 [`PathError::Internal`]。
+///
+/// # Examples
+///
+/// ```no_run
+/// # use tuack_plugin_sdk::{Error, get_path};
+/// # fn main() -> Result<(), Error> {
+/// let workspace = get_path("/")?;  // 工作区根
+/// let outputs = get_path("/out")?; // 宿主侧产物目录
+/// # let _ = (workspace, outputs);
+/// # Ok(())
+/// # }
+/// ```
 pub fn get_path(path: &str) -> Result<String, PathError> {
     // SAFETY: 该函数由宿主按上面 extern 块声明的签名注册
     let outer = unsafe { host_get_path(path.to_string()) }

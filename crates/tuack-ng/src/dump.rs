@@ -203,7 +203,10 @@ fn dump_main(
     daynum: usize,
     target: &str,
 ) -> Result<()> {
-    let (doc, assets) = build_dump_document(contest, day, daynum)?;
+    let (doc, assets) = match build_dump_document(contest, day, daynum) {
+        Ok(pair) => pair,
+        Err(e) => user_bail!("{e:#}"),
+    };
     let dump_dir = day.path.join("dump");
 
     let tmp = Arc::new(
@@ -253,6 +256,9 @@ pub fn main(args: DumpArgs) -> Result<()> {
         return Ok(());
     }
     let target = args.target.as_deref().expect("clap 保证存在 target");
+    if let Err(e) = gctx().plugins.check_dumper(target) {
+        user_bail!("{e:#}");
+    }
     if gctx().config.is_none() {
         user_bail!("没有有效的配置文件");
     }

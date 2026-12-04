@@ -97,14 +97,21 @@ fn same_component_name_in_different_packages_is_allowed_and_listed_qualified() {
     assert_eq!(
         manager.template_names(),
         [
-            "free (last/free、second/free)",
-            "shared (first/shared、second/shared)",
+            "free (last/free, second/free)",
+            "shared (first/shared, second/shared)",
         ]
     );
     // 导出器 shared 只有 last 提供
     let dumpers = manager.dumper_names();
     assert!(dumpers.is_sorted());
     assert!(dumpers.iter().any(|name| name.starts_with("shared (")));
+
+    // 预检查：存在为 true，不存在为 false，非法或歧义为 Err
+    assert!(manager.check_dumper("shared").is_ok());
+    assert!(manager.check_dumper("nope").is_err());
+    assert!(manager.check_dumper("a/b/c").is_err());
+    assert!(manager.check_template("shared").is_err());
+    assert!(manager.check_template("nope").is_err());
 
     // 裸名歧义在调用点报错，并列出候选
     let err = manager
@@ -133,7 +140,7 @@ fn builtin_template_uses_first_asset_directory_and_reads_manifest_on_request() {
     .unwrap();
     let manager = PluginManager::discover(&dirs, &root.path().join("absent"));
     let tmp = Arc::new(TempDir::new().unwrap());
-    assert!(manager.template_exists("demo"));
+    manager.check_template("demo").unwrap();
     assert!(manager.renderer("demo", tmp.clone()).is_err());
     fs::write(
         path,
@@ -146,7 +153,7 @@ fn builtin_template_uses_first_asset_directory_and_reads_manifest_on_request() {
 }
 
 #[test]
-fn template_references_are_package_local_and_checked_at_use() {
+fn template_references_are_package_local_and_checked_before_use() {
     let root = TempDir::new().unwrap();
     let provider = write_package(
         root.path(),
@@ -160,6 +167,8 @@ fn template_references_are_package_local_and_checked_at_use() {
         manager.plugin("consumer").unwrap().state,
         PluginState::Loaded
     ));
+    let err = manager.check_template("foreign").err().unwrap();
+    assert!(format!("{err:#}").contains("包 consumer 没有组件 custom"));
     let err = manager
         .renderer("foreign", Arc::new(TempDir::new().unwrap()))
         .err()
@@ -191,6 +200,8 @@ fn template_renderer_must_be_local_or_builtin() {
         .renderer("ok", Arc::new(TempDir::new().unwrap()))
         .unwrap();
 
+    let err = manager.check_template("bare").err().unwrap();
+    assert!(format!("{err:#}").contains("包 b 没有组件 markdown"));
     let err = manager
         .renderer("bare", Arc::new(TempDir::new().unwrap()))
         .err()

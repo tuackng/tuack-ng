@@ -42,7 +42,7 @@ pub(crate) fn image_output_path(problem_idx: u64, uri: &str) -> Option<PathBuf> 
     Some(Path::new("img").join(problem_idx.to_string()).join(rel))
 }
 
-/// 检查并重写文档中的图片 URL，返回 `(重写后的 AST, 原始 URL -> 目标 URL 映射)`
+/// 检查并重写文档中的图片 URL，返回 `(重写后的 AST, 资源 URI -> Asset 映射)`
 ///
 /// # Errors
 ///

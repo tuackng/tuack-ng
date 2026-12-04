@@ -296,7 +296,7 @@ fn ren(
         Ok(pair) => pair,
         Err(e) => {
             problem_pb.finish_with_message("遇到错误，停止处理");
-            return Err(e);
+            user_bail!("{e:#}");
         }
     };
     problem_pb.finish_and_clear();
@@ -364,14 +364,14 @@ pub fn main(args: RenArgs) -> Result<()> {
         fs::create_dir(&statements_dir)?;
     }
 
-    if !gctx().plugins.template_exists(target) {
-        user_bail!("没有找到模板 {}", target);
+    if let Err(e) = gctx().plugins.check_template(target) {
+        user_bail!("{e:#}");
     }
 
     let statements_dir = statements_dir.join(target);
     if !statements_dir.exists() {
         info!("创建 {} 目标输出目录 {}", target, statements_dir.display());
-        fs::create_dir(&statements_dir)?;
+        fs::create_dir_all(&statements_dir)?;
     }
 
     match &current_location {

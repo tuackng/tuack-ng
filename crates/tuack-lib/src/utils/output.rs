@@ -6,14 +6,14 @@ use crate::utils::asset::{Asset, AssetProvider};
 ///
 /// 同一批产物中的 `path` 应互不相同；重复路径的行为未定义，不应依赖。
 pub enum OutputFile {
-    /// 文件：相对路径 + 字节流
+    /// 文件：由组件生成的内容，以字节流给出
     File {
         /// 相对路径，如 `img/a.png`、`main.typ`
         path: PathBuf,
         /// 字节流；产物可能很大，不整体读入内存
         bytes: Box<dyn Reader>,
     },
-    /// 资源引用：把 `asset` 整份复制到 `path`，字节不经过组件
+    /// 资源引用：把已有资源整份复制到 `path`，字节不经过组件
     Asset {
         /// 相对路径
         path: PathBuf,
