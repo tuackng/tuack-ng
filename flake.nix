@@ -1,5 +1,5 @@
 {
-  description = "重构后的 tuack 项目，旨在提供更加高效和轻量的出题体验。";
+  description = "一套辅助 OI/ICPC 出题的工具包，旨在帮助出题人以更加便携的方式协作出题。";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -73,6 +73,12 @@
 
           buildPhaseCargoCommand = ''
             cargo run --release --locked --offline -p tuack-xtask -- dist --platform nix
+          '';
+
+          # wasmtime 默认把缓存写到 $HOME，Nix 构建沙箱的 HOME 不可写
+          preCheck = ''
+            export EXTISM_CACHE_CONFIG="$TMPDIR/wasmtime-cache.toml"
+            printf '[cache]\ndirectory = "%s"\n' "$TMPDIR/wasmtime-cache" > "$EXTISM_CACHE_CONFIG"
           '';
 
           installPhaseCommand = ''
