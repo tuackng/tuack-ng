@@ -1,2 +1,13 @@
 [files]
 extend-exclude = ["vendor/*"]
+
+[type.typst]
+extend-glob = ["*.typ"]
+
+[type.typst.extend-words]
+hom = "hom"
+oint = "oint"
+ket = "ket"
+Ket = "Ket"
+braket = "braket"
+Braket = "Braket"
