@@ -110,11 +110,11 @@
     "templates-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1791090150,
-        "narHash": "sha256-Or1mS3S4g4AoNkpNKvmxdz9MImpLuulRJIVWIT7VM1w=",
+        "lastModified": 1796608668,
+        "narHash": "sha256-EEzAv5P4FroFkFBagujgZ7NYfE7mYh0BVPWX2jnXK70=",
         "owner": "tuackng",
         "repo": "templates",
-        "rev": "41db0a63d3c922635b1eb8dc39510b7dd996a637",
+        "rev": "550ceb8385c08f852c0e456683e1f0c96339f5ed",
         "type": "github"
       },
       "original": {

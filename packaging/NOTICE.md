@@ -40,9 +40,11 @@ License: MIT.
 
 Copyright 2025-2026, Tuack-NG Develop Team.
 
-License: AGPL-3.0-only.
+License: AGPL-3.0-only, except for the bundled third-party Typst packages, which are distributed under their own licenses.
 
-The MIT-licensed crates are linked into the `tuack-ng` binary. The checkers link `testlib.h`. The templates' complete AGPL-3.0-only text is in the templates' `LICENSE` file.
+The templates bundle third-party Typst packages; their complete license texts are in the `vendor/*/LICENSE*` files of each unpacked template, or the corresponding `vendor/*` entries in the templates' `*.json` file lists. The templates' complete AGPL-3.0-only text is in the templates' `LICENSE` file.
+
+The MIT-licensed crates are linked into the `tuack-ng` binary. The checkers link `testlib.h`.
 
 ## MIT License
 

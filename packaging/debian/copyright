@@ -31,9 +31,14 @@ License: MIT
 
 Files: usr/share/tuack-ng/templates/*
 Copyright: 2025-2026, Tuack-NG Develop Team
-License: AGPL-3.0-only
- The complete license text is installed as
+           2024, PgBiel (oxifmt)
+           Myriad-Dreamin, OrangeX4, Enter-tainer, Shichien (mitex)
+License: AGPL-3.0-only and Apache-2.0 and MIT
+ The complete AGPL-3.0-only text is installed as
  usr/share/tuack-ng/templates/LICENSE.
+ .
+ The templates bundle mitex (Apache-2.0) and oxifmt (MIT OR Apache-2.0);
+ their license texts are installed with the template files.
 
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -53,3 +58,7 @@ License: MIT
  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  THE SOFTWARE.
+
+License: Apache-2.0
+ On Debian systems, the complete text of the Apache License 2.0 can be
+ found in /usr/share/common-licenses/Apache-2.0.
