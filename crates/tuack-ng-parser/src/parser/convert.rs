@@ -313,6 +313,7 @@ impl<'a> Ctx<'a> {
             }
             KindData::CodeSpan(cs) => {
                 let code = cs.value().str(self.source).into_owned();
+                let span = self.code_span(node).or(span);
                 out.push(Spanned {
                     value: InlineKind::Code(code),
                     span,
@@ -566,6 +567,38 @@ impl<'a> Ctx<'a> {
             .source()
             .first()
             .map(|seg| Span::new(seg.start(), seg.stop()))
+    }
+
+    /// Code span 的完整源码区间：从开头反引号到闭合反引号之后。
+    ///
+    /// `Node::pos` 只给开头位置；闭合是其后第一个长度恰好等于开头反引号个数的
+    /// 反引号串，与 rushdown 的闭合判定一致。
+    fn code_span(&self, node: NodeRef) -> Option<Span> {
+        let start = self.arena[node].pos()?;
+        let bytes = self.source.as_bytes();
+        let mut opener = 0;
+        while bytes.get(start + opener) == Some(&b'`') {
+            opener += 1;
+        }
+        if opener == 0 {
+            return None;
+        }
+
+        let mut i = start + opener;
+        while i < bytes.len() {
+            if bytes[i] != b'`' {
+                i += 1;
+                continue;
+            }
+            let run_start = i;
+            while i < bytes.len() && bytes[i] == b'`' {
+                i += 1;
+            }
+            if i - run_start == opener {
+                return Some(Span::new(start, i));
+            }
+        }
+        None
     }
 
     /// 计算节点 span。

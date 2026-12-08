@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// 源码中的字节区间 `[start, stop)`
 ///
-/// 叶子 inline 中 Code 的区间为空（`start == stop`，指向开头反引号），其余叶子精确覆盖其
-/// 源码文本；块节点仅作定位，`start` 可靠。
+/// 叶子 inline 精确覆盖其源码文本；块节点仅作定位，`start` 可靠。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Span {

@@ -2,8 +2,8 @@
 //!
 //! 约定：
 //! - 块元素与复合行内元素：span 可为 `None`，若为 `Some` 则仅要求 `start` 精确。
-//! - 叶子行内元素（Text/Code/Latex/Html/FootnoteReference）：span 必须为 `Some`；前四类中
-//!   Text/Latex/Html 的 `start` 指向内容起始，Code 的 `start` 指向开头反引号。
+//! - 叶子行内元素（Text/Code/Latex/Html/FootnoteReference）：span 必须为 `Some`，
+//!   且精确覆盖其源码文本（Code 含两端反引号）。
 
 use tuack_ng_parser::Span;
 use tuack_ng_parser::ast::block::BlockKind;
@@ -254,9 +254,22 @@ fn inline_text_start() {
 
 #[test]
 fn inline_code_start() {
-    let src = "a `code` b\n";
-    let out = collect(src);
-    assert_start(first(&out, "Code").span, src, "`code`", "Code");
+    for (src, expected) in [
+        ("a `code` b\n", "`code`"),
+        ("a ` code ` b\n", "` code `"),
+        ("a ``x ` y`` b\n", "``x ` y``"),
+        ("a `x``y` b\n", "`x``y`"),
+        ("a `x\ny` b\n", "`x\ny`"),
+    ] {
+        let out = collect(src);
+        let span = first(&out, "Code").span.expect("Code 应有 span");
+        assert_eq!(
+            &src[span.start..span.stop],
+            expected,
+            "Code span 应覆盖完整源码，实际 {:?}",
+            &src[span.start..span.stop]
+        );
+    }
 }
 
 #[test]
