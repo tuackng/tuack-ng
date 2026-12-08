@@ -143,11 +143,11 @@ Tuack-NG（`Tuack New Generation`）是一套完整的用于辅助 OI/ACM 竞赛
 |  `1.0`   |  正在此分支上维护 1.0 - Kaslana  |    [![1.0-badge]][1.0-link]    |
 
 [1.1 - Sparkle]: https://github.com/tuackng/tuack-ng/milestone/1
-[master-badge]: https://github.com/tuackng/tuack-ng/actions/workflows/rust.yml/badge.svg?branch=master&style=flat_square
-[master-link]: https://github.com/tuackng/tuack-ng/actions/workflows/rust.yml?query=branch%master
+[master-badge]: https://github.com/tuackng/tuack-ng/actions/workflows/ci.yml/badge.svg?branch=master&style=flat_square
+[master-link]: https://github.com/tuackng/tuack-ng/actions/workflows/ci.yml?query=branch%3Amaster
 
-[1.0-badge]: https://github.com/tuackng/tuack-ng/actions/workflows/rust.yml/badge.svg?branch=1.0&style=flat_square
-[1.0-link]: https://github.com/tuackng/tuack-ng/actions/workflows/rust.yml?query=branch%3A1.0
+[1.0-badge]: https://github.com/tuackng/tuack-ng/actions/workflows/ci.yml/badge.svg?branch=1.0&style=flat_square
+[1.0-link]: https://github.com/tuackng/tuack-ng/actions/workflows/ci.yml?query=branch%3A1.0
 
 <!-- 要在本地编译应用，请参考文档 [配置 Tuack-NG 本体开发环境](https://docs.tuack-ng.ink/dev/get-started/devlopment.html)。 -->
 
