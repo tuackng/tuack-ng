@@ -189,3 +189,21 @@ fn footnote_same_label_reused() {
         .count();
     assert_eq!(defs, 1, "应只有 1 个定义");
 }
+
+#[test]
+fn footnote_reference_after_bang_keeps_literal_bang() {
+    let doc = tuack_ng_parser::parse("![^note]\n\n[^note]: 内容\n");
+    let inlines = match &doc.blocks[0].value {
+        BlockKind::Paragraph(inlines) => inlines,
+        other => panic!("首块应为段落，实际 {other:?}"),
+    };
+    assert_eq!(inlines.len(), 2, "应保留 `!` 与脚注引用两个节点");
+    assert!(
+        matches!(&inlines[0].value, InlineKind::Text(s) if s == "!"),
+        "`!` 应作为普通文本保留"
+    );
+    assert!(
+        matches!(&inlines[1].value, InlineKind::FootnoteReference(l) if l == "note"),
+        "应识别脚注引用"
+    );
+}

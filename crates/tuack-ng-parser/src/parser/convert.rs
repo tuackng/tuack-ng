@@ -11,6 +11,20 @@ use crate::ast::{
 };
 use crate::span::{Span, Spanned};
 
+/// rushdown 文本值的原始字符串（不解码、不规范化）。
+fn value_str(value: &rushdown::text::Value, source: &str) -> String {
+    value.str(source).into_owned()
+}
+
+/// 空值视为 `None`，否则返回原始字符串。
+fn optional_value_str(value: &rushdown::text::Value, source: &str) -> Option<String> {
+    if value.is_empty() {
+        None
+    } else {
+        Some(value_str(value, source))
+    }
+}
+
 /// 把 rushdown 的解析树转换为本 crate 的 AST。
 pub(crate) fn convert(arena: &Arena, doc_ref: NodeRef, source: &str) -> Document {
     let mut ctx = Ctx {
@@ -120,7 +134,7 @@ impl<'a> Ctx<'a> {
                 let kind = match cb.code_block_kind() {
                     rushdown::ast::CodeBlockKind::Indented => CodeBlockKind::Indented,
                     _ => CodeBlockKind::Fenced {
-                        info: cb.info_str(self.source).map(|s| s.to_string()),
+                        info: optional_value_str(cb.info(), self.source),
                     },
                 };
                 let literal = cb
@@ -150,9 +164,9 @@ impl<'a> Ctx<'a> {
                 let span = self.span_of(node);
                 self.blocks.push(Spanned {
                     value: BlockKind::Definition(crate::ast::LinkDefinition {
-                        label: def.label_str(self.source).into_owned(),
-                        destination: def.destination_str(self.source).to_string(),
-                        title: def.title_str(self.source).map(|t| t.into_owned()),
+                        label: value_str(def.label(), self.source),
+                        destination: value_str(def.destination(), self.source),
+                        title: optional_value_str(def.title(), self.source),
                     }),
                     span,
                 });
@@ -284,7 +298,7 @@ impl<'a> Ctx<'a> {
                         });
                     } else {
                         out.push(Spanned::plain(InlineKind::Text(
-                            t.str(self.source).to_string(),
+                            t.value().str(self.source).into_owned(),
                         )));
                     }
                 }
@@ -298,7 +312,7 @@ impl<'a> Ctx<'a> {
                 }
             }
             KindData::CodeSpan(cs) => {
-                let code = cs.str(self.source).into_owned();
+                let code = cs.value().str(self.source).into_owned();
                 out.push(Spanned {
                     value: InlineKind::Code(code),
                     span,
@@ -306,16 +320,15 @@ impl<'a> Ctx<'a> {
             }
             KindData::RawHtml(rh) => {
                 let html = rh.str(self.source).into_owned();
-                // rushdown 的 RawHtml value 是 Indices，精确覆盖 `<...>`（含尖括号）。
+                // rushdown 的 RawHtml value 可能是单个 Index 或 Indices，精确覆盖 `<...>`（含尖括号）。
                 let html_span = match rh.value() {
-                    rushdown::text::MultilineValue::Indices(idxs) => {
-                        match (idxs.first(), idxs.last()) {
-                            (Some(first), Some(last)) => {
-                                Some(Span::new(first.start(), last.stop()))
-                            }
-                            _ => None,
-                        }
+                    rushdown::text::Value::Index(idx, _) => {
+                        Some(Span::new(idx.start(), idx.stop()))
                     }
+                    rushdown::text::Value::Indices(idxs, _) => match (idxs.first(), idxs.last()) {
+                        (Some(first), Some(last)) => Some(Span::new(first.start(), last.stop())),
+                        _ => None,
+                    },
                     _ => None,
                 };
                 out.push(Spanned {
@@ -346,8 +359,8 @@ impl<'a> Ctx<'a> {
             }
             KindData::Link(link) => {
                 let children = self.convert_inline_children(node);
-                let destination = link.destination_str(self.source).to_string();
-                let title = link.title_str(self.source).map(|t| t.into_owned());
+                let destination = value_str(link.destination(), self.source);
+                let title = optional_value_str(link.title(), self.source);
                 // 按 link_kind 分转成三种链接 variant。
                 match link.link_kind() {
                     rushdown::ast::LinkKind::Inline => {
@@ -358,7 +371,7 @@ impl<'a> Ctx<'a> {
                         })));
                     }
                     rushdown::ast::LinkKind::Reference(r) => {
-                        let label = r.value_str(self.source).into_owned();
+                        let label = value_str(r.value(), self.source);
                         let kind = match r.link_reference_kind() {
                             rushdown::ast::LinkReferenceKind::Full => LinkReferenceKind::Full,
                             rushdown::ast::LinkReferenceKind::Collapsed => {
@@ -375,7 +388,7 @@ impl<'a> Ctx<'a> {
                         })));
                     }
                     rushdown::ast::LinkKind::Auto(a) => {
-                        let text = a.text_str(self.source).to_string();
+                        let text = value_str(a.text(), self.source);
                         out.push(Spanned::plain(InlineKind::Autolink(Autolink {
                             url: destination,
                             text,
@@ -392,8 +405,8 @@ impl<'a> Ctx<'a> {
             }
             KindData::Image(img) => {
                 let alt = self.inline_text_plain(node);
-                let destination = img.destination_str(self.source).to_string();
-                let title = img.title_str(self.source).map(|t| t.into_owned());
+                let destination = value_str(img.destination(), self.source);
+                let title = optional_value_str(img.title(), self.source);
                 // 属性由 link-attribute 扩展（LinkAttrNode）挂载，此处不设置。
                 out.push(Spanned::plain(InlineKind::Image(Image {
                     destination,
@@ -455,8 +468,8 @@ impl<'a> Ctx<'a> {
         let children: Vec<NodeRef> = self.arena[node].children(self.arena).collect();
         for child in children {
             match self.arena[child].kind_data() {
-                KindData::Text(t) => s.push_str(t.str(self.source)),
-                KindData::CodeSpan(cs) => s.push_str(&cs.str(self.source)),
+                KindData::Text(t) => s.push_str(&t.value().str(self.source)),
+                KindData::CodeSpan(cs) => s.push_str(&cs.value().str(self.source)),
                 KindData::Emphasis(_) | KindData::Strong(_) | KindData::Strikethrough(_) => {
                     s.push_str(&self.inline_text_plain(child));
                 }

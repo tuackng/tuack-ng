@@ -28,6 +28,8 @@ impl LatexNode {
     }
 }
 
+impl rushdown::ast::InlineChars for LatexNode {}
+
 impl rushdown::ast::NodeKind for LatexNode {
     fn typ(&self) -> NodeType {
         NodeType::Inline
@@ -66,6 +68,8 @@ impl LatexBlockNode {
         }
     }
 }
+
+impl rushdown::ast::InlineChars for LatexBlockNode {}
 
 impl rushdown::ast::NodeKind for LatexBlockNode {
     fn typ(&self) -> NodeType {

@@ -28,6 +28,8 @@ impl FootnoteReferenceNode {
     }
 }
 
+impl rushdown::ast::InlineChars for FootnoteReferenceNode {}
+
 impl rushdown::ast::NodeKind for FootnoteReferenceNode {
     fn typ(&self) -> NodeType {
         NodeType::Inline
@@ -61,6 +63,8 @@ impl FootnoteDefinitionNode {
     }
 }
 
+impl rushdown::ast::InlineChars for FootnoteDefinitionNode {}
+
 impl rushdown::ast::NodeKind for FootnoteDefinitionNode {
     fn typ(&self) -> NodeType {
         NodeType::ContainerBlock
@@ -80,6 +84,24 @@ impl From<FootnoteDefinitionNode> for KindData {
     fn from(d: FootnoteDefinitionNode) -> Self {
         KindData::Extension(Box::new(d))
     }
+}
+
+/// 在 `]` 前找标签结束位置；最多扫描 999 字节，跳过 `\]`。
+fn find_label_closure(bs: &[u8]) -> isize {
+    let mut i = 0;
+    let lim = core::cmp::min(bs.len(), 999);
+    while i < lim {
+        let c = bs[i];
+        if c == b'\\' && i + 1 < bs.len() && bs[i + 1] == b']' {
+            i += 2;
+            continue;
+        }
+        if c == b']' {
+            return i as isize;
+        }
+        i += 1;
+    }
+    -1
 }
 
 /// 块级脚注定义解析器：`[^label]: 内容`（内容为块级）。
@@ -106,44 +128,42 @@ impl BlockParser for FootnoteDefinitionParser {
     ) -> Option<(NodeRef, State)> {
         let (line, seg) = reader.peek_line_bytes()?;
         let mut pos = ctx.block_offset()?;
-        pos += 1; // skip '['
-        if !line.get(pos)?.eq(&b'^') {
+        if line.get(pos)? != &b'[' {
+            return None;
+        }
+        pos += 1;
+        if pos > line.len() - 1 || line.get(pos)? != &b'^' {
             return None;
         }
         let open = pos + 1;
-        let mut cur = open;
-        let mut close = 0usize;
-        while cur < line.len() {
-            let c = line[cur];
-            if c == b'\\' && line.get(cur + 1) == Some(&b']') {
-                cur += 2;
-                continue;
-            }
-            if c == b']' {
-                close = cur;
-                break;
-            }
-            cur += 1;
-        }
-        if close == 0 {
+        let closure = find_label_closure(line.get(pos + 1..)?);
+        if closure < 0 {
             return None;
         }
-        if line.get(close + 1) != Some(&b':') {
+        let closes = pos + 1 + closure as usize;
+        let next = closes + 1;
+        if next >= line.len() || line.get(next)? != &b':' {
             return None;
         }
 
-        let label = text::Segment::new(
-            seg.start() + open - seg.padding(),
-            seg.start() + close - seg.padding(),
+        let padding = seg.padding();
+        let label = text::Value::from_index(
+            text::Index::new(seg.start() + open - padding, seg.start() + closes - padding),
+            reader.decoder(),
         );
-        if label.is_blank(reader.source()) {
+        if rushdown::util::is_blank(label.bytes(reader.source()).as_ref()) {
             return None;
         }
-
         let node = arena.new_node(FootnoteDefinitionNode::new(
             label.str(reader.source()).into_owned(),
         ));
-        reader.advance(close + 2);
+
+        let pos = next + 1 - padding;
+        if pos >= line.len() {
+            reader.advance(pos);
+            return Some((node, State::NO_CHILDREN));
+        }
+        reader.advance_and_set_padding(pos, padding);
         Some((node, State::HAS_CHILDREN))
     }
 
@@ -193,44 +213,42 @@ impl InlineParser for FootnoteReferenceParser {
     fn parse(
         &self,
         arena: &mut Arena,
-        _parent_ref: NodeRef,
+        parent_ref: NodeRef,
         reader: &mut text::BlockReader,
         _ctx: &mut Context,
     ) -> Option<NodeRef> {
         let (line, seg) = reader.peek_line_bytes()?;
         let mut pos = 1;
-        if line.first() == Some(&b'!') {
+        if line.first()? == &b'!' {
             pos += 1;
         }
         if line.get(pos)? != &b'^' {
             return None;
         }
-        let open = pos + 1;
-        let mut cur = open;
-        let mut close = 0usize;
-        while cur < line.len() {
-            let c = line[cur];
-            if c == b'\\' && line.get(cur + 1) == Some(&b']') {
-                cur += 2;
-                continue;
-            }
-            if c == b']' {
-                close = cur;
-                break;
-            }
-            cur += 1;
-        }
-        if close == 0 {
+        pos += 1;
+        let open = pos;
+        let closure = find_label_closure(line.get(pos..)?);
+        if closure < 0 {
             return None;
         }
+        let closes = pos + closure as usize;
 
         let start = seg.start() + open - 2; // 覆盖 `[^label]`（从 `[` 起）
-        let stop = seg.start() + close + 1; // 到 `]` 后
-        let label = reader.source()[seg.start() + open..seg.start() + close].to_string();
+        let stop = seg.start() + closes + 1; // 到 `]` 后
+        let label = text::Value::from_index(
+            text::Index::new(seg.start() + open, seg.start() + closes),
+            reader.decoder(),
+        )
+        .str(reader.source())
+        .into_owned();
         let node = arena.new_node(FootnoteReferenceNode::new(label, start, stop));
-        reader.advance(close + 1);
+        reader.advance(closes + 1);
         if line[0] == b'!' {
-            _parent_ref.merge_or_append_text(arena, (seg.start(), seg.start() + 1).into());
+            let text_ref = arena.new_node(rushdown::ast::Text::new(text::Value::from_index(
+                text::Index::new(seg.start(), seg.start() + 1),
+                reader.decoder(),
+            )));
+            parent_ref.append_child(arena, text_ref);
         }
         Some(node)
     }

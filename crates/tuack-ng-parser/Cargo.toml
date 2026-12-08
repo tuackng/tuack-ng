@@ -12,7 +12,7 @@ categories = ["parser-implementations", "text-processing"]
 rust-version.workspace = true
 
 [dependencies]
-rushdown = "0.18"
+rushdown = "0.19"
 serde = { workspace = true, features = ["derive"], optional = true }
 unicode-width = "0.2.3"
 

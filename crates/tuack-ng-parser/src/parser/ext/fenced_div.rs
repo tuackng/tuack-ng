@@ -28,6 +28,8 @@ impl FencedDiv {
     }
 }
 
+impl rushdown::ast::InlineChars for FencedDiv {}
+
 impl rushdown::ast::NodeKind for FencedDiv {
     fn typ(&self) -> NodeType {
         NodeType::ContainerBlock
@@ -199,7 +201,7 @@ fn parse_opening_fence(
 ///
 /// 在 rushdown `parse_attributes` 支持的 `#id`、`.class`、`key="value"`、`key=value`
 /// 之外，额外支持无值的裸参数（如 `:::align{right}`）。裸参数解析为
-/// `MultilineValue::Empty`，之后在 `fenced_div_to_container` 中转成 `ContainerParam::Flag`。
+/// `Value::Empty`，之后在 `fenced_div_to_container` 中转成 `ContainerParam::Flag`。
 ///
 /// 结构上与 rushdown `parse_attributes` 对齐：单属性解析失败时回滚 reader 位置再返回
 /// `None`，保证其为 `parse_attributes` 的超集（空 `#id`/`.class` 简写同样被接受）。
@@ -227,8 +229,13 @@ fn parse_brace_attributes(reader: &mut BlockReader) -> Option<Attributes> {
             }
         };
         if name == "class" && attrs.contains_key("class") {
-            let s = String::from(attrs.get("class").unwrap().str(reader.source()));
-            attrs.insert(name, (s + " " + &value.str(reader.source())).into());
+            let s = attrs
+                .get("class")
+                .unwrap()
+                .str(reader.source())
+                .into_owned();
+            let value_str = value.str(reader.source());
+            attrs.insert(name, (s + " " + value_str.as_ref()).into());
         } else {
             attrs.insert(name, value);
         }
@@ -242,7 +249,7 @@ fn parse_brace_attributes(reader: &mut BlockReader) -> Option<Attributes> {
 /// 解析单个属性：`#id` / `.class` 简写、`key=value`，以及 Tuack-NG 扩展的裸 `key`。
 ///
 /// 对应 rushdown `parse_attribute`。失败返回 `None`，不回滚 reader 位置。
-fn parse_one_attribute(reader: &mut BlockReader) -> Option<(String, text::MultilineValue)> {
+fn parse_one_attribute(reader: &mut BlockReader) -> Option<(String, text::Value)> {
     let (line, _seg) = reader.peek_line_bytes()?;
     if line.is_empty() {
         return None;
@@ -286,13 +293,13 @@ fn parse_one_attribute(reader: &mut BlockReader) -> Option<(String, text::Multil
             let value = parse_attr_value(reader)?;
             Some((name, value))
         } else {
-            Some((name, text::MultilineValue::Empty))
+            Some((name, text::Value::Empty))
         }
     }
 }
 
 /// 解析单个属性值：`"quoted"`、`'quoted'` 或未加引号的 `unquoted`。
-fn parse_attr_value(reader: &mut BlockReader) -> Option<text::MultilineValue> {
+fn parse_attr_value(reader: &mut BlockReader) -> Option<text::Value> {
     reader.skip_spaces();
     let value = match reader.peek_byte() {
         b'"' | b'\'' => {
@@ -331,7 +338,7 @@ fn parse_attr_value(reader: &mut BlockReader) -> Option<text::MultilineValue> {
 
 /// 解析属性值中的 HTML 实体与数字引用（`&amp;` -> `&`、`&#35;` -> `#` 等），
 /// 与 rushdown 内置 `parse_attributes` 的行为保持一致。
-fn resolve_attr_entities(value: text::MultilineValue, source: &str) -> text::MultilineValue {
+fn resolve_attr_entities(value: text::Value, source: &str) -> text::Value {
     let resolved = resolve_numeric_references(resolve_entity_references(value.bytes(source)));
     match resolved {
         Cow::Borrowed(_) => value,
@@ -370,8 +377,8 @@ pub(crate) fn fenced_div_to_container(
         let val = v.str(source).into_owned();
         if k == "class" {
             kind = val;
-        } else if matches!(v, text::MultilineValue::Empty) {
-            // 无值裸属性 -> Flag；`key=""` 解析为 Indices（非 Empty），仍保留为空值 KeyValue。
+        } else if matches!(v, text::Value::Empty) {
+            // 无值裸属性 -> Flag；`key=""` 解析为空的 Index（非 Empty），仍保留为空值 KeyValue。
             params.push(crate::ast::ContainerParam::Flag(k.to_string()));
         } else {
             params.push(crate::ast::ContainerParam::KeyValue(k.to_string(), val));

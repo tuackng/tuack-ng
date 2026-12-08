@@ -14,7 +14,6 @@ pub fn parse(source: &str) -> Document {
         rushdown::parser::Options::default(),
         ext::default_extensions(),
     );
-    let mut reader = rushdown::text::BasicReader::new(source);
-    let (arena, doc_ref) = parser.parse(&mut reader);
+    let (arena, doc_ref) = parser.parse(source, rushdown::parser::ParseOptions::default());
     convert::convert(&arena, doc_ref, source)
 }

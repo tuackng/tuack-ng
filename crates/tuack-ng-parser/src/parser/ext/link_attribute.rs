@@ -18,6 +18,8 @@ impl LinkAttrNode {
     }
 }
 
+impl rushdown::ast::InlineChars for LinkAttrNode {}
+
 impl rushdown::ast::NodeKind for LinkAttrNode {
     fn typ(&self) -> NodeType {
         NodeType::Inline
