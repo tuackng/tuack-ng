@@ -57,14 +57,13 @@ fn diagnostic() -> Result<()> {
     msg!("Rustc 频道     : {}", env!("VERGEN_RUSTC_CHANNEL"));
     msg!("构建机系统版本 : {}", env!("VERGEN_SYSINFO_OS_VERSION"));
 
-    let mut sys = System::new_all();
-    sys.refresh_all();
+    let sys = System::new_all().context("初始化系统信息失败")?;
 
     msg!("========== 运行时系统信息 ==========");
 
-    let os_name = System::name().unwrap_or_else(|| "未知".to_string());
-    let os_version = System::os_version().unwrap_or_else(|| "未知".to_string());
-    let kernel = System::kernel_long_version();
+    let os_name = System::name().unwrap_or_else(|_| "未知".to_string());
+    let os_version = System::os_version().unwrap_or_else(|_| "未知".to_string());
+    let kernel = System::kernel_long_version().unwrap_or_else(|_| "未知".to_string());
 
     msg!("操作系统名称   : {}", os_name);
     msg!("操作系统版本   : {}", os_version);

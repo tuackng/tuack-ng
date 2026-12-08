@@ -18,10 +18,10 @@ cel-interpreter = { version = "0.10.0", default-features = false }
 chrono = "0.4.45"
 clap.workspace = true
 clap-i18n-richformatter = { version = "0.3.2", features = ["derive"] }
-clap_complete = "4.6.11"
+clap_complete = "4.6.12"
 codespan-reporting = "0.13.1"
 csv = "1.4.0"
-dialoguer = "0.12.0"
+dialoguer = "0.12.1"
 dirs = "7.0.0"
 dunce.workspace = true
 indexmap.workspace = true
@@ -33,19 +33,19 @@ natord = "1.0.9"
 opener = "0.9.0"
 owo-colors.workspace = true
 path-slash.workspace = true
-rand = "0.10.3"
+rand = "0.10.4"
 regex.workspace = true
 semver = "1.0.28"
 serde.workspace = true
 serde_json.workspace = true
 serde_many.workspace = true
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 sysinfo.workspace = true
 tempfile.workspace = true
 termcolor = "1.4.1"
-unicode-width = "0.2.2"
-ureq = "3.5.0"
-walkdir = "2.5.0"
+unicode-width = "0.2.3"
+ureq = "3.6.0"
+walkdir = "2.5.1"
 zip.workspace = true
 
 [dependencies.tuack-ng-parser]
@@ -61,7 +61,7 @@ workspace = true
 workspace = true
 
 [build-dependencies]
-vergen = { version = "10.0.3", features = [
+vergen = { version = "10.1.0", features = [
     "build",
     "cargo",
     "cargo_metadata",

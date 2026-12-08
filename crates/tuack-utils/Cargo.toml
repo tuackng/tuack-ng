@@ -33,13 +33,13 @@ tuack-lib.workspace = true
 tuack-config.workspace = true
 
 autocorrect = "2.14.2"
-extism = { version = "1.41.0", default-features = false, features = [
+extism = { version = "1.42.0", default-features = false, features = [
     "wasmtime-default-features",
 ] }
 html-builder = "0.5.1"
 lazy_static = "1.5.1"
-minijinja = { version = "3.0.2", features = ["serde"] }
-mlua = { version = "0.12.2", features = [
+minijinja = { version = "3.1.0", features = ["serde"] }
+mlua = { version = "0.12.3", features = [
     "lua55",
     "serde",
     "send",
@@ -50,7 +50,7 @@ quick-xml = { version = "0.42.0", features = ["serialize"] }
 semver = "1.0.28"
 shellwords = "1.1.0"
 strfmt = "0.2.6"
-toml = "1.1.8"
+toml = "1.2.3"
 inventory = "0.3"
 
 [dependencies.tuack-ng-parser]

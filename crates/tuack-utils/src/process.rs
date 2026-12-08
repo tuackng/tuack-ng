@@ -113,7 +113,7 @@ impl ProcessSupervisor {
 
     /// 在监视器 runtime 上 `block_on` 一次 [`ProcessSupervisor::supervise`]，供同步调用方使用。
     ///
-    /// `cmd` 的 stdin/stdout/stderr 由调用方预设；本函数只负责把它启动为子进程。
+    /// `cmd` 的 stdin/stdout/stderr 由调用方预设；本函数负责启动并监督子进程。
     ///
     /// # Panics
     ///
@@ -124,33 +124,45 @@ impl ProcessSupervisor {
     /// 子进程监督失败时返回 [`RunnerError::Monitor`]；子进程无法启动经
     /// [`RunStatus::Incomplete`] 由返回值报告。
     pub fn supervise_blocking(self, cmd: Command) -> Result<SuperviseOutcome, RunnerError> {
-        monitor_runtime().block_on(async move {
-            let program = cmd.get_program().to_string_lossy().into_owned();
-            let mut child = match tokio::process::Command::from(cmd).spawn() {
-                Ok(child) => child,
-                Err(source) => {
-                    return Ok(SuperviseOutcome::incomplete(RunError::Spawn {
-                        program,
-                        source,
-                    }));
-                }
-            };
-            self.supervise(&mut child)
-                .await
-                .map_err(RunnerError::Monitor)
-        })
+        monitor_runtime()
+            .block_on(self.supervise(cmd))
+            .map_err(RunnerError::Monitor)
     }
 
-    /// 监督一个已 spawn 的子进程，返回 [`SuperviseOutcome`]。
+    /// 启动并监督子进程，返回 [`SuperviseOutcome`]。
+    ///
+    /// 监控所需的系统信息在启动子进程前初始化，初始化失败时不会创建子进程。
     ///
     /// 监控循环与 `child.wait()` 竞争：前者只在确认超限时就绪，后者给出真实退出状态。
     /// 确认超限时终止子进程并回收，正常退出则按退出码归类。
     ///
     /// # Errors
     ///
-    /// 取不到子进程 PID，或确认超限后无法终止并回收子进程时返回 [`MonitorError`]。
-    /// TLE/MLE 本身经 [`RunStatus`] 返回，不算错误。
-    pub async fn supervise(self, child: &mut Child) -> Result<SuperviseOutcome, MonitorError> {
+    /// 初始化进程监控失败，或确认超限后无法终止并回收子进程时返回 [`MonitorError`]。
+    /// 监控器初始化成功后才启动子进程；子进程无法启动经 [`RunStatus::Incomplete`]
+    /// 由返回值报告。TLE/MLE 本身经 [`RunStatus`] 返回，不算错误。
+    pub async fn supervise(self, cmd: Command) -> Result<SuperviseOutcome, MonitorError> {
+        let mut sys =
+            System::new().map_err(|source| MonitorError::Init(io::Error::other(source)))?;
+        let program = cmd.get_program().to_string_lossy().into_owned();
+        let mut child = match tokio::process::Command::from(cmd).spawn() {
+            Ok(child) => child,
+            Err(source) => {
+                return Ok(SuperviseOutcome::incomplete(RunError::Spawn {
+                    program,
+                    source,
+                }));
+            }
+        };
+        self.supervise_child(&mut child, &mut sys).await
+    }
+
+    /// 监督一个已启动的子进程；系统信息由调用方初始化并传入
+    async fn supervise_child(
+        self,
+        child: &mut Child,
+        sys: &mut System,
+    ) -> Result<SuperviseOutcome, MonitorError> {
         let pid = child.id().ok_or(MonitorError::MissingPid)?;
         let start = Instant::now();
         let peak = AtomicU64::new(0);
@@ -158,7 +170,7 @@ impl ProcessSupervisor {
 
         let finished = tokio::select! {
             biased;
-            violation = monitor(pid, start, &peak, &sampled, &self.limits) => Finished::Limit(violation),
+            violation = monitor(sys, pid, start, &peak, &sampled, &self.limits) => Finished::Limit(violation),
             exit = child.wait() => Finished::Exit(exit),
         };
 
@@ -240,6 +252,7 @@ fn classify_kill(signaled: bool, kill_error: Option<io::Error>, pid: u32) -> Mon
 /// `peak`/`sampled` 记下采样到的峰值内存以及是否至少采到过一次；采样取不到进程只跳过
 /// 本次采样，不作为超限证据。
 async fn monitor(
+    sys: &mut System,
     pid: u32,
     start: Instant,
     peak: &AtomicU64,
@@ -249,7 +262,6 @@ async fn monitor(
     let time_limit = limits.time_limit.unwrap_or(Duration::MAX);
     let memory_limit = limits.memory_limit.unwrap_or(u64::MAX);
     let sys_pid = Pid::from_u32(pid);
-    let mut sys = System::new();
 
     loop {
         // 先采样再等待：寿命短于一个采样节拍的进程也能取到内存读数
@@ -314,6 +326,7 @@ mod tests {
     use super::{
         ProcessSupervisor, SuperviseOutcome, classify_exit, classify_kill, monitor_runtime,
     };
+    use sysinfo::System;
     use tuack_lib::utils::compiler::{MonitorError, ResourceLimits, RunError, RunStatus};
 
     /// 子进程无法启动时返回 `Incomplete(Spawn)`
@@ -547,8 +560,9 @@ mod tests {
             let mut child = tokio::process::Command::from(cmd)
                 .spawn()
                 .expect("启动子进程失败");
+            let mut sys = System::new().expect("初始化进程监控失败");
             let outcome = ProcessSupervisor::new(limits)
-                .supervise(&mut child)
+                .supervise_child(&mut child, &mut sys)
                 .await
                 .expect("监督子进程失败");
             let running = child.try_wait().expect("查询子进程状态失败").is_none();

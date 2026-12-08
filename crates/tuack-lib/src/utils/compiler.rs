@@ -90,6 +90,9 @@ pub enum MonitorError {
     /// 子进程已被回收，取不到 PID
     #[error("无法获取子进程 PID")]
     MissingPid,
+    /// 初始化进程监控失败，无法保证资源限制
+    #[error("初始化进程监控失败：{0}")]
+    Init(#[source] io::Error),
     /// 两轮都未能发送终止信号
     #[error("终止子进程 {pid} 失败：{source}")]
     Kill {
