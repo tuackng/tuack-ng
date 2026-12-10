@@ -169,6 +169,8 @@ impl ProblemConfig {
         let mut config: ProblemConfig =
             serde_json::from_value::<AsSerde<ProblemConfig, FileView>>(json)?.into_inner();
 
+        warn_pass_id_override(ctx, &config);
+
         // 展开样例
         let mut expand_samples: Vec<ExpandedSampleItem> = vec![];
         for sample in &config.samples {
@@ -314,6 +316,45 @@ impl ProblemConfig {
     }
 }
 
+/// 提示 `pass-id` 与测试点显式配置的 `task_id` 并存：dmk 注入时会覆盖后者
+fn warn_pass_id_override(ctx: &mut LoadContext, config: &ProblemConfig) {
+    let Some(generator) = &config.generator else {
+        return;
+    };
+    let scope = generator.pass_id;
+
+    if matches!(scope, PassIdScope::Data | PassIdScope::Always) {
+        for item in &config.data {
+            match item {
+                DataItem::Single(item) if item.orig_args.contains_key("task_id") => {
+                    warn_task_id_override(ctx, &format!("数据点 {}", item.id));
+                }
+                DataItem::Bundle(item) if item.orig_args.contains_key("task_id") => {
+                    for id in &item.id {
+                        warn_task_id_override(ctx, &format!("数据点 {}", id));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if matches!(scope, PassIdScope::Sample | PassIdScope::Always) {
+        for sample in &config.samples {
+            if sample.args.contains_key("task_id") {
+                warn_task_id_override(ctx, &format!("样例 {}", sample.id));
+            }
+        }
+    }
+}
+
+/// 输出一条 `pass-id` 覆盖 `task_id` 的警告
+fn warn_task_id_override(ctx: &mut LoadContext, item: &str) {
+    ctx.emit_warn(format!(
+        "generator 启用了 pass-id，{item} 中配置的 task_id 会被覆盖"
+    ));
+}
+
 /// 生成器配置
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -329,10 +370,28 @@ pub struct GeneratorConfig {
     pub validate: bool,
 }
 
+/// 把编号作为 `task_id` 传给生成器的范围
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PassIdScope {
+    /// 不传
+    #[default]
+    Never,
+    /// 仅样例
+    Sample,
+    /// 仅正式数据
+    Data,
+    /// 正式数据与样例
+    Always,
+}
+
 /// 生成器配置对（data / sample）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct GeneratorConfigPair {
+    /// 把编号作为 `task_id` 传给生成器的范围
+    #[serde(default)]
+    pub pass_id: PassIdScope,
     /// 正式数据生成器
     pub data: GeneratorConfig,
     /// 样例数据生成器，为 null 时使用 data

@@ -3,35 +3,59 @@ use std::path::PathBuf;
 
 use crate::prelude::*;
 use crate::utils::resolve_within;
-use tuack_config::{DmkConfig, ExpandedDataItem, ExpandedSampleItem, ProblemConfig};
+use tuack_config::{DmkConfig, ExpandedDataItem, ExpandedSampleItem, PassIdScope, ProblemConfig};
 use tuack_lib::data::{Data, DataMut, DmkItem, Reader};
 use tuack_lib::utils::testlib::Arg;
 
 /// 构造正式数据的 [`FsTestData`] 列表（从 `data/` 读取）。
 ///
+/// `generator.pass-id` 包含正式数据时，把测试点编号写入各数据点的 `task_id`。
+///
 /// # Errors
 ///
 /// 数据点路径为绝对路径、越出 `data/`、含符号链接时返回 `Err`。
 pub fn problem_test_data(problem: &ProblemConfig) -> Result<Vec<FsTestData<'_>>> {
+    let pass_id = problem.generator.as_ref().is_some_and(|generator| {
+        matches!(generator.pass_id, PassIdScope::Data | PassIdScope::Always)
+    });
     problem
         .runtime
         .data
         .iter()
-        .map(|item| FsTestData::from_data(problem.path.join("data"), item))
+        .map(|item| {
+            let mut data = FsTestData::from_data(problem.path.join("data"), item)?;
+            if pass_id {
+                data.args
+                    .insert("task_id".to_owned(), Arg::Integer(item.id.into()));
+            }
+            Ok(data)
+        })
         .collect()
 }
 
 /// 构造样例数据的 [`FsTestData`] 列表（从 `sample/` 读取）。
 ///
+/// `generator.pass-id` 包含样例时，把样例编号写入各样例的 `task_id`。
+///
 /// # Errors
 ///
 /// 样例路径为绝对路径、越出 `sample/`、含符号链接时返回 `Err`。
 pub fn problem_sample_data(problem: &ProblemConfig) -> Result<Vec<FsTestData<'_>>> {
+    let pass_id = problem.generator.as_ref().is_some_and(|generator| {
+        matches!(generator.pass_id, PassIdScope::Sample | PassIdScope::Always)
+    });
     problem
         .runtime
         .samples
         .iter()
-        .map(|item| FsTestData::from_sample(problem.path.join("sample"), item))
+        .map(|item| {
+            let mut data = FsTestData::from_sample(problem.path.join("sample"), item)?;
+            if pass_id {
+                data.args
+                    .insert("task_id".to_owned(), Arg::Integer(item.id.into()));
+            }
+            Ok(data)
+        })
         .collect()
 }
 
@@ -42,11 +66,12 @@ enum TestItemRef<'a> {
     Sample(&'a ExpandedSampleItem),
 }
 
-/// 从文件系统读取的测试数据，持有已解析的输入输出路径与对配置项的引用
+/// 从文件系统读取的测试数据，持有已解析的输入输出路径、生成参数与对配置项的引用
 #[derive(Clone)]
 pub struct FsTestData<'a> {
     input: PathBuf,
     output: PathBuf,
+    args: IndexMap<String, Arg>,
     item: TestItemRef<'a>,
 }
 
@@ -64,6 +89,7 @@ impl<'a> FsTestData<'a> {
         Ok(Self {
             input,
             output,
+            args: item.args.clone(),
             item: TestItemRef::Data(item),
         })
     }
@@ -81,6 +107,7 @@ impl<'a> FsTestData<'a> {
         Ok(Self {
             input,
             output,
+            args: item.args.clone(),
             item: TestItemRef::Sample(item),
         })
     }
@@ -166,9 +193,6 @@ impl DataMut for FsTestData<'_> {
 
 impl DmkItem for FsTestData<'_> {
     fn args(&self) -> &IndexMap<String, Arg> {
-        match &self.item {
-            TestItemRef::Data(item) => &item.args,
-            TestItemRef::Sample(item) => &item.args,
-        }
+        &self.args
     }
 }
