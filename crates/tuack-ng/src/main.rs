@@ -95,7 +95,7 @@ enum Commands {
 
 /// 输出无子命令时的欢迎信息
 fn print_welcome() {
-    let title = "欢迎使用 Tuack-NG，很高兴与你相遇！❤️".bold().to_string();
+    let title = "欢迎使用 Tuack-NG！".bold().to_string();
     let docs = "https://docs.tuack-ng.ink/app/project/overview.html"
         .bold()
         .underline()
@@ -125,7 +125,7 @@ fn print_welcome() {
 
 如果你没有使用过 Tuack-NG，可以{from_docs} <{docs}>。
 
-这里有一些 Tuack-NG 中{most_used}的命令：
+一些 Tuack-NG 中{most_used}的命令：
 
 - 新建一个工程：{gen_cmd}
 - 渲染题面：    {ren}
