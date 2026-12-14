@@ -3852,7 +3852,7 @@ dependencies = [
 
 [[package]]
 name = "tuack-config"
-version = "1.1.0-alpha.5"
+version = "1.1.0-alpha.6"
 dependencies = [
  "anstream",
  "anyhow",
@@ -3871,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "tuack-lib"
-version = "1.1.0-alpha.5"
+version = "1.1.0-alpha.6"
 dependencies = [
  "anyhow",
  "bytesize",
@@ -3886,7 +3886,7 @@ dependencies = [
 
 [[package]]
 name = "tuack-ng"
-version = "1.1.0-alpha.5"
+version = "1.1.0-alpha.6"
 dependencies = [
  "anstream",
  "anyhow",
@@ -3933,7 +3933,7 @@ dependencies = [
 
 [[package]]
 name = "tuack-ng-parser"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "rushdown",
  "serde",
@@ -3954,7 +3954,7 @@ dependencies = [
 
 [[package]]
 name = "tuack-utils"
-version = "1.1.0-alpha.5"
+version = "1.1.0-alpha.6"
 dependencies = [
  "anyhow",
  "autocorrect",
