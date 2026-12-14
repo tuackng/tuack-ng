@@ -525,7 +525,7 @@ pub fn test_problem(
                 problem_config.time_limit
             )
         })?,
-        memory_limit: problem_config.memory_limit,
+        memory_limit: problem_config.memory_limit.bytes(),
     };
 
     // 准备 Checker(无配置时用默认 normal diff 检查器兜底)

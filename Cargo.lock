@@ -3878,6 +3878,7 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_bytes",
+ "serde_json",
  "serde_many",
  "thiserror 2.0.21",
  "tuack-ng-parser",
@@ -3942,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "tuack-plugin-sdk"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "extism-pdk",
  "log",

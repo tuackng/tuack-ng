@@ -2,9 +2,9 @@ use crate::{
     config::{CONFIG_MIN_VERSION, CONFIG_VERSION, migrate::base::MIGRATERS, msgs::LoadContext},
     prelude::*,
 };
-use bytesize::ByteSize;
 use indexmap::IndexMap;
 use owo_colors::OwoColorize;
+use tuack_lib::memory::MemoryLimit;
 use tuack_lib::utils::testlib::Arg;
 
 /// 运行时内容（展开结果，与静态内容在类型层面完全区分）
@@ -42,7 +42,7 @@ pub struct ProblemConfig {
     pub time_limit: f64,
     /// 空间限制（支持 `256 MiB` 等人类可读单位）
     #[serde(file(rename = "memory limit"), full(rename = "memory limit"))]
-    pub memory_limit: ByteSize,
+    pub memory_limit: MemoryLimit,
     /// 数据生成行为
     pub dmk: DmkConfig,
     /// 数据点参数（全局部分），各数据点会在此基础上覆盖

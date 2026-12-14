@@ -190,7 +190,7 @@ pub fn meta(problem: &ProblemConfig, day_config: &ContestDayConfig) -> ProblemMe
             tuack_config::ProblemType::Interactive => ProblemType::Interactive,
         },
         time_limit: Duration::from_secs_f64(problem.time_limit),
-        memory_limit: problem.memory_limit,
+        memory_limit: problem.memory_limit.clone(),
         testcase: problem.runtime.data.len(),
         point_equal,
         submit_filename: submit_filenames,

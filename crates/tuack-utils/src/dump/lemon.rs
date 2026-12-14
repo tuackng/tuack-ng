@@ -119,7 +119,7 @@ impl Dumper for LemonDumper {
 
             let mut cases: Vec<LemonCase> = Vec::new();
             let time_limit = (prob.meta.time_limit.as_secs_f64() * 1000.0) as u32;
-            let memory_limit = prob.meta.memory_limit.as_mib() as u32;
+            let memory_limit = prob.meta.memory_limit.bytes().as_mib() as u32;
 
             for task in prob.subtasks.values() {
                 let input_files: Vec<String> = task

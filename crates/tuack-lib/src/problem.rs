@@ -1,8 +1,8 @@
 //! 题目层面的共用契约：渲染与导出共用的 [`ProblemType`] 与 [`ProblemMeta`]。
 
-use bytesize::ByteSize;
 use std::time::Duration;
 
+use crate::memory::MemoryLimit;
 use crate::prelude::*;
 
 /// 题目类型
@@ -24,7 +24,7 @@ pub struct ProblemMeta {
     pub title: String,
     pub problem_type: ProblemType,
     pub time_limit: Duration,
-    pub memory_limit: ByteSize,
+    pub memory_limit: MemoryLimit,
     /// 测试点数量
     pub testcase: usize,
     /// 各测试点分数是否相等

@@ -40,6 +40,7 @@ pub use tuack_lib::dump::{
     DumpCase, DumpChecker, DumpConfig, DumpDocument, DumpProblem, DumpSample, DumpSubtask,
     ScorePolicy,
 };
+pub use tuack_lib::memory::{MemoryLimit, Unit};
 pub use tuack_lib::plugin::{
     AssetChunk, AssetError, CommandError, CommandResult, DumperOutput, OutputSpec, PathError,
     RendererOutput,

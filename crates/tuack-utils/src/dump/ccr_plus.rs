@@ -210,7 +210,7 @@ fn make_point(prob: &DumpProblem, case: &tuack_lib::dump::DumpCase) -> PrbPoint 
         mem: if is_output {
             None
         } else {
-            Some(prob.meta.memory_limit.as_mib())
+            Some(prob.meta.memory_limit.bytes().as_mib())
         },
     }
 }
