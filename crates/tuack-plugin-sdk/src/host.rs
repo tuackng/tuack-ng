@@ -108,7 +108,7 @@ impl Drop for AssetReader {
 ///
 /// # Errors
 ///
-/// 命令未执行时返回 [`CommandError`]；命令完成执行时返回 `Ok`，退出码非零不算错误。
+/// 命令未执行时返回 [`CommandError`]。
 ///
 /// # Examples
 ///

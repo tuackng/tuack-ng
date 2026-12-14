@@ -111,7 +111,6 @@ impl Generator for CppGenerator {
 
         cmd_args.push(format!("-seed={}", seed).to_string());
 
-        // PERF: stdout/stderr 重定向到临时文件，避免整块读入内存
         let out_path = self.tmp_dir.path().join(format!("gen-{seed}.out"));
         let err_path = self.tmp_dir.path().join(format!("gen-{seed}.err"));
         let out_file = std::fs::File::create(&out_path)?;

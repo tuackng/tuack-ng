@@ -81,8 +81,7 @@ impl PluginContext {
 
     /// 执行宿主命令（受白名单约束）。
     ///
-    /// 可恢复失败（白名单、cwd、进程未启动）返回 `Err(CommandError)`；
-    /// 命令完成执行（无论退出码为何）则返回 `Ok(CommandResult)`。
+    /// 可恢复失败返回 `Err(CommandError)`。
     fn run_command(
         &self,
         program: &str,
