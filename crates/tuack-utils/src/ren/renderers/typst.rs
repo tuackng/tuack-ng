@@ -1,13 +1,10 @@
 use crate::prelude::*;
 use crate::utils::KeepAliveReader;
-use path_slash::PathExt as _;
-use std::collections::HashMap;
 use tempfile::TempDir;
 use tuack_lib::ren::{ProblemType, RenderDocument, Renderer};
 use tuack_lib::utils::asset::{Asset, AssetProvider};
 use tuack_lib::utils::output::OutputFile;
 use tuack_ng_parser::printers::render_typst;
-use tuack_ng_parser::transform::Transform;
 
 mod datajson;
 use datajson::{DataJson, DateInfo, Problem, SupportLanguage};
@@ -147,20 +144,9 @@ impl Renderer for TypstRenderer {
 
         let mut images = Vec::new();
         for problem in &doc.problems {
-            let mut ast = problem.ast.clone();
-            let mut paths = HashMap::new();
-            for (uri, asset) in &problem.images {
-                let path = super::image_output_path(problem.idx, uri)
-                    .with_context(|| format!("图片引用不合法 {}", uri))?;
-                paths.insert(uri.clone(), path.clone());
-                images.push((path, *asset));
-            }
-            ast.transform_image_urls(|url| {
-                paths
-                    .get(url)
-                    .map(|path| path.to_slash_lossy().to_string())
-                    .unwrap_or_else(|| url.to_string())
-            });
+            let (ast, problem_images) =
+                super::prepare_document(&problem.document, &problem.idx.to_string())?;
+            images.extend(problem_images);
 
             let typst_output = format!("#import \"utils.typ\": *\n{}", render_typst(&ast));
             fs::write(
@@ -171,7 +157,11 @@ impl Renderer for TypstRenderer {
 
         // 模板会无条件 include precaution.typ，无注意事项时写空文件
         let precaution_typst = match &doc.precaution {
-            Some(precaution) => format!("#import \"utils.typ\": *\n{}", render_typst(precaution)),
+            Some(precaution) => {
+                let (ast, precaution_images) = super::prepare_document(precaution, "precaution")?;
+                images.extend(precaution_images);
+                format!("#import \"utils.typ\": *\n{}", render_typst(&ast))
+            }
             None => String::new(),
         };
         fs::write(self.work_dir.join("precaution.typ"), precaution_typst)?;

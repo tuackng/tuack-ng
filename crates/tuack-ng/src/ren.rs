@@ -7,14 +7,15 @@ use indexmap::IndexMap;
 use indicatif::ProgressBar;
 use opener::open;
 use tuack_lib::ren::{
-    DateInfo, Problem, RenConfig, RenParams, RenProcessor, RenderDocument, SupportLanguage,
+    AssetDocument, DateInfo, Problem, RenConfig, RenParams, RenProcessor, RenderDocument,
+    SupportLanguage,
 };
 use tuack_ng_parser::parse;
 
 use tuack_lib::utils::output::resolve_outputs;
 use tuack_utils::assets::FsAssetProvider;
 use tuack_utils::plugin::manager::RenderOptions;
-use tuack_utils::ren::renderers::{ImageCollector, rewrite_images};
+use tuack_utils::ren::renderers::rewrite_images;
 use tuack_utils::ren::template::render_template;
 
 #[derive(Args, Debug)]
@@ -205,8 +206,7 @@ fn build_render_document(
         problems.push(Problem {
             idx: idx as u64,
             meta: meta(problem_config, day_config),
-            ast,
-            images,
+            document: AssetDocument { ast, images },
         });
 
         problem_pb.inc(1);
@@ -216,11 +216,9 @@ fn build_render_document(
     let precaution_path = config.path.join("precaution.md");
     let precaution = if precaution_path.exists() {
         let ast = parse(&fs::read_to_string(&precaution_path)?);
-        if !ImageCollector::collect(&ast).is_empty() {
-            user_bail!("注意事项不支持图片");
-        }
         info!("处理注意事项文件 {}", precaution_path.display());
-        Some(ast)
+        let (ast, images) = rewrite_images(ast, &config.path, &mut assets)?;
+        Some(AssetDocument { ast, images })
     } else {
         None
     };

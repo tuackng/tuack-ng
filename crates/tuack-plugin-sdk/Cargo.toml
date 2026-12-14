@@ -2,7 +2,7 @@
 name = "tuack-plugin-sdk"
 description = "tuack-ng 插件 Rust SDK"
 edition.workspace = true
-version = "3.0.0"
+version = "4.0.0"
 authors.workspace = true
 license = "MIT"
 repository.workspace = true

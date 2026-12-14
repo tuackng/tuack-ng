@@ -41,15 +41,21 @@ pub struct RenConfig {
     pub support_languages: Vec<SupportLanguage>,
 }
 
+/// 已解析的文档及其引用图片资源。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetDocument {
+    pub ast: Document,
+    /// 键为重写后的引用（`asset://img/<rel>`），值为资源。
+    pub images: IndexMap<String, Asset>,
+}
+
 /// 一道题的完整渲染数据
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Problem {
     /// 题目编号（0 起）
     pub idx: u64,
     pub meta: ProblemMeta,
-    pub ast: Document,
-    /// 题面图片：键为重写后的引用（`asset://img/<rel>`），值为资源。
-    pub images: IndexMap<String, Asset>,
+    pub document: AssetDocument,
 }
 
 /// 渲染文档：[`Renderer`](crate::ren::Renderer) 的输入。
@@ -57,5 +63,5 @@ pub struct Problem {
 pub struct RenderDocument {
     pub config: RenConfig,
     pub problems: Vec<Problem>,
-    pub precaution: Option<Document>,
+    pub precaution: Option<AssetDocument>,
 }

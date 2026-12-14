@@ -45,8 +45,8 @@ pub use tuack_lib::plugin::{
     RendererOutput,
 };
 pub use tuack_lib::ren::{
-    DateInfo, Problem, ProblemMeta, ProblemType, ProcessorOutput, RenConfig, RenParams,
-    RenderDocument, SupportLanguage,
+    AssetDocument, DateInfo, Problem, ProblemMeta, ProblemType, ProcessorOutput, RenConfig,
+    RenParams, RenderDocument, SupportLanguage,
 };
 pub use tuack_lib::utils::asset::Asset;
 pub use tuack_lib::utils::output::OutputFile;

@@ -10,6 +10,7 @@ use tuack_ng_parser::transform::Transform;
 use tuack_ng_parser::visitor::{VisitWith, Visitor};
 
 use crate::prelude::*;
+use tuack_lib::ren::AssetDocument;
 use tuack_lib::utils::asset::Asset;
 
 use crate::assets::FsAssetProvider;
@@ -37,10 +38,24 @@ impl Visitor for ImageCollector {
     }
 }
 
-/// 把正文里的图片引用（`asset://img/...`）映射为产物路径 `img/{题号}/...`。
-pub(crate) fn image_output_path(problem_idx: u64, uri: &str) -> Option<PathBuf> {
-    let rel = uri.strip_prefix("asset://img/")?;
-    Some(Path::new("img").join(problem_idx.to_string()).join(rel))
+/// 重写文档图片引用并返回对应产物路径和资源。
+pub(crate) fn prepare_document(
+    document: &AssetDocument,
+    namespace: &str,
+) -> Result<(Document, Vec<(PathBuf, Asset)>)> {
+    let mut ast = document.ast.clone();
+    let mut paths = IndexMap::new();
+    let mut images = Vec::new();
+    for (uri, asset) in &document.images {
+        let rel = uri
+            .strip_prefix("asset://img/")
+            .with_context(|| format!("图片引用不合法 {}", uri))?;
+        let path = Path::new("img").join(namespace).join(rel);
+        paths.insert(uri.as_str(), path.to_slash_lossy().to_string());
+        images.push((path, *asset));
+    }
+    ast.transform_image_urls(|url| paths.get(url).cloned().unwrap_or_else(|| url.to_string()));
+    Ok((ast, images))
 }
 
 /// 检查并重写文档中的图片 URL，返回 `(重写后的 AST, 资源 URI -> Asset 映射)`
@@ -134,6 +149,23 @@ fn find_file_in_store(assets_dirs: &[PathBuf], sha256: &str) -> Result<PathBuf> 
 mod tests {
     use super::*;
     use crate::assets::FsAssetProvider;
+
+    #[test]
+    fn asset_document_paths_are_scoped_by_namespace() {
+        let ast = tuack_ng_parser::parse("![a](asset://img/sub/a.png)");
+        let document = AssetDocument {
+            ast,
+            images: IndexMap::from([("asset://img/sub/a.png".into(), Asset::from(0))]),
+        };
+
+        let (ast, images) = prepare_document(&document, "precaution").unwrap();
+
+        assert_eq!(images[0].0, PathBuf::from("img/precaution/sub/a.png"));
+        assert_eq!(
+            ImageCollector::collect(&ast),
+            vec!["img/precaution/sub/a.png"]
+        );
+    }
 
     #[test]
     fn image_uris_use_forward_slashes() {
